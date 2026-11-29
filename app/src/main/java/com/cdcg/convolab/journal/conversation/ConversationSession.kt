@@ -1,6 +1,7 @@
 package com.cdcg.convolab.journal.conversation
 
 import com.cdcg.convolab.journal.*
+import com.cdcg.convolab.journal.practice.PracticeSource
 import com.cdcg.convolab.journal.feedback.*
 import com.cdcg.convolab.network.userMessage
 import kotlinx.coroutines.*
@@ -10,10 +11,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 class ConversationAccess(val api: ConversationGateway, val repository: JournalRepository,
-    val workflow: (CoroutineScope) -> WorkflowController, val tutor: TutorController)
+    val workflow: (CoroutineScope) -> WorkflowController, val tutor: TutorController, val offerPractice: Boolean = false)
 class ReplyBinding(val controller: ReplyController, val job: Job, var node: ConversationNode? = null)
 data class ConversationState(val replies: List<ReplyBinding> = emptyList(), val composer: ReplyBinding? = null,
-    val loading: Boolean = true, val busy: Boolean = false, val error: String? = null)
+    val practiceSource: PracticeSource? = null, val loading: Boolean = true, val busy: Boolean = false, val error: String? = null)
 
 /** A root owns its child scopes and writers until navigation waits for their final local flush. */
 class ConversationSession(val root: JournalEntry, private val rootWorkflow: WorkflowController,
@@ -35,7 +36,7 @@ class ConversationSession(val root: JournalEntry, private val rootWorkflow: Work
             rebuild()
             refreshRemote()
         }
-        scope.launch {
+        if (!access.offerPractice) scope.launch {
             access.tutor.state.map { it.question }.distinctUntilChanged().collect { question ->
                 updates.withLock {
                     if (question?.tutor != null) prepareComposer(question) else clearComposer()
@@ -74,7 +75,7 @@ class ConversationSession(val root: JournalEntry, private val rootWorkflow: Work
             ?.takeIf { byId.containsKey(it.controller.state.value.record.id) }
         mutableState.update { it.copy(replies = (saved + unsent).filterNot { reply -> reply === retained }, composer = retained, loading = false) }
         followLeaf(saved.lastOrNull()?.controller?.workflow ?: rootWorkflow)
-        access.tutor.state.value.question?.let { prepareComposer(it) }
+        if (!access.offerPractice) access.tutor.state.value.question?.let { prepareComposer(it) }
     }
 
     private suspend fun binding(record: JournalRecord, node: ConversationNode?): ReplyBinding {
@@ -93,7 +94,17 @@ class ConversationSession(val root: JournalEntry, private val rootWorkflow: Work
         leafId = id
         leafWork?.cancel()
         access.tutor.close()
-        leafWork = scope.launch { access.tutor.follow(workflow) }
+        leafWork = scope.launch {
+            if (access.offerPractice) followPractice(workflow, id) else access.tutor.follow(workflow)
+        }
+    }
+
+    private suspend fun followPractice(workflow: WorkflowController, id: String) {
+        workflow.state.collect { state ->
+            val analysis = state.snapshot?.analysis
+            val source = if (state.readyForConversation && analysis != null) PracticeSource(JournalId(id), JournalId(analysis.id)) else null
+            mutableState.update { it.copy(practiceSource = source) }
+        }
     }
 
     private suspend fun prepareComposer(question: TutorQuestion) {

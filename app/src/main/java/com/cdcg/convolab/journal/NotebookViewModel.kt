@@ -4,6 +4,7 @@ import kotlinx.coroutines.job
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cdcg.convolab.auth.Session
+import com.cdcg.convolab.journal.practice.PracticeController
 import com.cdcg.convolab.auth.SessionController
 import com.cdcg.convolab.journal.feedback.WorkflowController
 import com.cdcg.convolab.journal.feedback.JournalViewPreferences
@@ -25,6 +26,7 @@ class NotebookViewModel(sessions: SessionController,
     tutor: ((Session, CoroutineScope) -> TutorController)? = null,
     conversation: ((Session, JournalRepository, TutorController) -> ConversationController)? = null,
     preferences: ((Session, CoroutineScope) -> JournalViewPreferences)? = null,
+    practice: ((Session, CoroutineScope) -> PracticeController)? = null,
     repository: (Session) -> JournalRepository) : ViewModel() {
     private val mutableBinding = MutableStateFlow<NotebookBinding?>(null)
     val binding = mutableBinding.asStateFlow()
@@ -43,7 +45,7 @@ class NotebookViewModel(sessions: SessionController,
                         teacher?.loadWaitingTutor()
                         val replies = teacher?.let { conversation?.invoke(session, journal, it) }
                         val notebook = NotebookController(journal, this) { replies?.beforeDelete(it) }
-                        mutableBinding.value = NotebookBinding(session.account.id, notebook, feedback, teacher, replies, preferences?.invoke(session, this))
+                        mutableBinding.value = NotebookBinding(session.account.id, notebook, feedback, teacher, replies, preferences?.invoke(session, this), practice?.invoke(session, this))
                         notebook.start()
                         if (feedback != null) {
                             launch { notebook.followFeedback(feedback) }
@@ -57,4 +59,4 @@ class NotebookViewModel(sessions: SessionController,
     }
 }
 
-class NotebookBinding(val accountId: Long, val controller: NotebookController, val workflow: WorkflowController? = null, val tutor: TutorController? = null, val conversation: ConversationController? = null, val preferences: JournalViewPreferences? = null)
+class NotebookBinding(val accountId: Long, val controller: NotebookController, val workflow: WorkflowController? = null, val tutor: TutorController? = null, val conversation: ConversationController? = null, val preferences: JournalViewPreferences? = null, val practice: PracticeController? = null)

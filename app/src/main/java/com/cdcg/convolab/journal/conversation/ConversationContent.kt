@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cdcg.convolab.journal.feedback.*
 import com.cdcg.convolab.journal.JournalId
+import com.cdcg.convolab.journal.practice.PracticeInvitation
 import com.cdcg.convolab.journal.input.*
 import com.cdcg.convolab.ui.*
 import com.cdcg.convolab.journal.NotebookPaperShape
@@ -44,8 +45,11 @@ fun ConversationContent(presentation: ConversationPresentation, tutor: TutorPres
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             TextButton(onClick = { presentation.session.refresh() }, enabled = enabled && !state.busy) { Text("Retry conversation") }
         }
-        if (tutor?.state?.source != null) TutorCard(tutor)
-        state.composer?.let { key(it.controller) { ReplyContent(it.controller, enabled) } }
+        if (state.practiceSource != null) PracticeInvitation(state.practiceSource)
+        else {
+            if (tutor?.state?.source != null) TutorCard(tutor)
+            state.composer?.let { key(it.controller) { ReplyContent(it.controller, enabled) } }
+        }
     }
 }
 
