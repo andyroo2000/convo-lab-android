@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.cdcg.convolab.journal.input.*
 import com.cdcg.convolab.ui.JournalBrand
 
@@ -18,7 +19,11 @@ fun PracticeScreen(state: PracticeState, controller: PracticeController) {
     val input = remember { JournalInputHost() }
     val scroll = rememberScrollState()
     val phase = state.session?.progress?.phase
-    BackHandler { controller.page(false) }
+    BackHandler { input.finish(); controller.page(false) }
+    LifecycleStartEffect(controller) {
+        controller.resume()
+        onStopOrDispose { input.finish(); controller.stop() }
+    }
     CompositionLocalProvider(LocalInputHost provides input) {
         Column(Modifier.fillMaxSize().background(PracticeColors.Paper).safeDrawingPadding().imePadding()) {
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {

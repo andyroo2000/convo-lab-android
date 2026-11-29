@@ -86,6 +86,17 @@ class PracticeControllerTest {
         assertNull(controller.state.value.error)
         assertEquals(0, gateway.retries)
     }
+
+    @Test fun leavingPracticeSavesWithoutWaitingForTheTypingDelay() = runTest {
+        val gateway = PracticeFakeGateway()
+        val memory = PracticeMemory()
+        val controller = PracticeController(gateway, memory, backgroundScope, StandardTestDispatcher(testScheduler))
+        controller.open(gateway.source)?.join()
+        controller.edit("最後の文字")
+        controller.page(false)
+        runCurrent()
+        assertTrue(memory.draft.replies.containsValue("最後の文字"))
+    }
 }
 
 private class PracticeMemory : PracticeStorage {
