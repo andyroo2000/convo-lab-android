@@ -73,6 +73,19 @@ class PracticeControllerTest {
         runCurrent()
         assertNotNull(controller.state.value.session)
     }
+
+    @Test fun retryAfterAReadFailureRefreshesWithoutRestartingGeneration() = runTest {
+        val gateway = PracticeFakeGateway()
+        val controller = PracticeController(gateway, PracticeMemory(), backgroundScope, StandardTestDispatcher(testScheduler))
+        controller.open(gateway.source)?.join()
+        gateway.failGet = true
+        controller.refresh()?.join()
+        assertNotNull(controller.state.value.error)
+        gateway.failGet = false
+        controller.retry()?.join()
+        assertNull(controller.state.value.error)
+        assertEquals(0, gateway.retries)
+    }
 }
 
 private class PracticeMemory : PracticeStorage {
@@ -92,12 +105,17 @@ private class PracticeFakeGateway : PracticeGateway {
         PracticeProgress("exercise", emptyList(), true, null, listOf(question)))
     val requests = mutableListOf<PracticeRequest>()
     var fail = false
+    var failGet = false
+    var retries = 0
     override suspend fun prepare(source: PracticeSource): PracticeSession {
         if (fail) throw IOException("Offline")
         return session
     }
-    override suspend fun get(id: String) = session
-    override suspend fun retry(id: String) = session
+    override suspend fun get(id: String): PracticeSession {
+        if (failGet) throw IOException("Read failed")
+        return session
+    }
+    override suspend fun retry(id: String): PracticeSession { retries++; return session }
     override suspend fun portraits(session: PracticeSession) = PracticePortraits()
     override suspend fun send(id: String, request: PracticeRequest): PracticeSession {
         requests += request

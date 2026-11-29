@@ -60,7 +60,7 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
             accept(api.prepare(source))
         }
         if (state.value.draft.pending != null) sendPending()
-        else state.value.session?.let { accept(api.retry(it.id)) }
+        else state.value.session?.let { accept(if (it.error == null) api.get(it.id) else api.retry(it.id)) }
         loadPortraits()
     }
     fun refresh() = action { state.value.session?.let { accept(api.get(it.id)) }; loadPortraits() }
