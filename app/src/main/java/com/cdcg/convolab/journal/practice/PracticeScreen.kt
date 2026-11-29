@@ -3,6 +3,8 @@ package com.cdcg.convolab.journal.practice
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -72,10 +74,19 @@ private fun PracticeExplanation(state: PracticeState) {
 
 @Composable
 private fun PracticeTranscript(state: PracticeState, session: PracticeSession) {
-    session.progress.turns.forEach { turn -> key(turn.id) {
-        PracticeBubble(state.portraits, learner = turn.role == "learner") {
-            PracticeText(turn.text, learner = turn.role == "learner", segments = turn.segments)
-            PracticeExamples(turn.blocks)
+    val turns = session.progress.turns
+    val latest = turns.lastOrNull()
+    val receipt = if (latest?.kind == "question") turns.getOrNull(turns.lastIndex - 1) else latest
+    val anchor = remember { BringIntoViewRequester() }
+    LaunchedEffect(latest?.id) {
+        if (receipt?.kind == "correct") anchor.bringIntoView()
+    }
+    turns.forEach { turn -> key(turn.id) {
+        Box(if (turn.id == receipt?.id) Modifier.bringIntoViewRequester(anchor) else Modifier) {
+            PracticeBubble(state.portraits, learner = turn.role == "learner") {
+                PracticeText(turn.text, learner = turn.role == "learner", segments = turn.segments)
+                PracticeExamples(turn.blocks)
+            }
         }
     } }
     session.pendingText?.let { PracticeBubble(state.portraits, learner = true) { PracticeText(it, learner = true) } }

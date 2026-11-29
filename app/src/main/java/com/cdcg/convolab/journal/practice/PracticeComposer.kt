@@ -31,11 +31,14 @@ fun PracticeComposer(state: PracticeState, controller: PracticeController) {
 
 @Composable
 fun PracticeActions(state: PracticeState, controller: PracticeController) {
+    val progress = state.session?.progress
     val enabled = !state.busy && state.session?.error == null
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (state.session?.progress?.phase == "explanation") PracticeButton("I understand", enabled) { controller.send("ready") }
-        if (state.session?.progress?.phase == "feedback") {
+        if (progress?.phase == "explanation") PracticeButton("I understand", enabled) { controller.send("ready") }
+        if (progress?.phase == "feedback") {
             PracticeButton("Another example, please", enabled) { controller.send("another") }
+        }
+        if (progress?.phase == "feedback" || progress?.turns?.any { it.kind == "correct" } == true) {
             PracticeButton("Let’s move on", enabled, secondary = true) { controller.send("next") }
         }
         PracticeButton("Say something else", enabled, secondary = true) { controller.asking(true) }
