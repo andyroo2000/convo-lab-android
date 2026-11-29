@@ -12,6 +12,7 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
     private val mutableState = MutableStateFlow(PracticeState())
     val state = mutableState.asStateFlow()
     private var polling: Job? = null
+    private var saving: Job? = null
     private val writes = Mutex()
     init {
         scope.launch {
@@ -24,8 +25,11 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
     fun open(source: PracticeSource) = action {
         if (state.value.source != source) {
             polling?.cancel()
+            saving?.cancel()
+            check(saveDraft()) { "Your reply could not be saved. Keep this screen open." }
+            val portraits = state.value.portraits
             val draft = withContext(io) { storage.read(source) }
-            mutableState.value = PracticeState(source = source, draft = draft, sending = true)
+            mutableState.value = PracticeState(source = source, draft = draft, sending = true, portraits = portraits)
         }
         accept(api.prepare(source))
         loadPortraits()
@@ -35,8 +39,8 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
     fun page(value: Boolean) { mutableState.update { it.copy(inLesson = value) } }
     fun edit(text: String) {
         mutableState.update { it.copy(draft = it.draft.copy(replies = it.draft.replies + (it.step to text))) }
-        // A serialized write also occurs before every submission. Draft saving uses the same account scope.
-        scope.launch { saveDraft() }
+        saving?.cancel()
+        saving = scope.launch { delay(250); saveDraft() }
     }
     fun send(action: String) {
         val current = state.value
@@ -65,21 +69,31 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
     private suspend fun sendPending() {
         val current = state.value
         val input = current.draft.pending ?: return
-        val id = current.session?.id ?: return
+        val session = current.session ?: return
+        saving?.cancel()
         check(saveDraft()) { "Your reply could not be saved. Keep this screen open." }
         try {
-            val result = api.send(id, input)
-            mutableState.update { it.copy(draft = it.draft.copy(pending = null, replies = it.draft.replies - current.step),
+            val result = api.send(session.id, input)
+            mutableState.update { it.copy(draft = it.draft.copy(pending = null, replies = acknowledgedReplies(it, current, input)),
                 asking = false, inLesson = it.inLesson || input.action == "select") }
             accept(result)
             saveDraft()
         } catch (failure: ApiFailure) {
             if (failure.status == 409 || failure.status == 422) {
                 mutableState.update { it.copy(draft = it.draft.copy(pending = null)) }; saveDraft()
-                accept(api.get(id))
+                refreshAfterConflict(session)
             }
             throw failure
         }
+    }
+    private fun acknowledgedReplies(state: PracticeState, original: PracticeState, request: PracticeRequest): Map<String, String> {
+        if (request.text == null || state.draft.replies[original.step] != request.text) return state.draft.replies
+        return state.draft.replies - original.step
+    }
+    private suspend fun refreshAfterConflict(session: PracticeSession) {
+        try { accept(api.get(session.id)) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { /* Preserve the original rejection and the editable answer. */ }
     }
     private fun accept(value: PracticeSession) {
         mutableState.update { if (value.version < (it.session?.version ?: 0)) it else it.copy(session = value) }
@@ -91,8 +105,8 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
             try {
                 while (state.value.session?.busy == true) {
                     delay(1500)
-                    val id = state.value.session?.id ?: return@launch
-                    accept(api.get(id))
+                    val session = state.value.session ?: return@launch
+                    accept(api.get(session.id))
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { mutableState.update { it.copy(error = failure.userMessage()) } }

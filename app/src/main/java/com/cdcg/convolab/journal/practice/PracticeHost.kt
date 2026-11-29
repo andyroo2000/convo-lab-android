@@ -2,6 +2,7 @@ package com.cdcg.convolab.journal.practice
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -10,9 +11,10 @@ val LocalPractice = compositionLocalOf<PracticeController?> { null }
 
 @Composable
 fun PracticeHost(controller: PracticeController?, content: @Composable () -> Unit) {
+    val retained = rememberSaveableStateHolder()
     val state = controller?.state?.collectAsStateWithLifecycle()?.value
     CompositionLocalProvider(LocalPractice provides controller) {
-        if (controller != null && state?.inLesson == true) PracticeScreen(state, controller) else content()
+        if (controller != null && state?.inLesson == true) PracticeScreen(state, controller) else retained.SaveableStateProvider("journal") { content() }
     }
 }
 
