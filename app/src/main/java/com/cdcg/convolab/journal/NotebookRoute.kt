@@ -20,6 +20,7 @@ import com.cdcg.convolab.auth.SessionController
 import com.cdcg.convolab.network.HttpApiTransport
 import com.cdcg.convolab.journal.feedback.*
 import com.cdcg.convolab.journal.conversation.*
+import com.cdcg.convolab.journal.practice.*
 
 @Composable
 fun NotebookRoute(account: Account, sessions: SessionController, menu: @Composable () -> Unit) {
@@ -33,8 +34,10 @@ fun NotebookRoute(account: Account, sessions: SessionController, menu: @Composab
         }, conversation = { session, repository, tutor ->
             val api = JournalApi(HttpApiTransport(), session, sessions::snapshot, sessions::expire)
             val workflows = WorkflowAccess(FeedbackApi(api), WorkflowDiskStore(context.noBackupFilesDir, session.account.id), acceptMetadata = repository::acceptFeedbackMetadata)
-            ConversationController(ConversationAccess(ConversationApi(api), repository, { scope -> WorkflowController(workflows, scope) }, tutor))
-        }, preferences = { session, scope -> JournalViewPreferences(context.noBackupFilesDir, session.account.id, scope) }) { session ->
+            ConversationController(ConversationAccess(ConversationApi(api), repository, { scope -> WorkflowController(workflows, scope) }, tutor, offerPractice = true))
+        }, preferences = { session, scope -> JournalViewPreferences(context.noBackupFilesDir, session.account.id, scope) },
+            practice = { session, scope -> PracticeController(PracticeApi(JournalApi(HttpApiTransport(), session, sessions::snapshot, sessions::expire)),
+                PracticeDiskStore(context.noBackupFilesDir, session.account.id), scope) }) { session ->
             val workflows = WorkflowDiskStore(context.noBackupFilesDir, session.account.id)
             JournalRepository(JournalApi(HttpApiTransport(), session, sessions::snapshot, sessions::expire),
                 JournalDiskStore(context.noBackupFilesDir, session.account.id),
@@ -56,9 +59,11 @@ fun NotebookRoute(account: Account, sessions: SessionController, menu: @Composab
         val conversation = binding?.conversation?.session?.collectAsStateWithLifecycle()?.value
         val conversationState = conversation?.state?.collectAsStateWithLifecycle()?.value
         CompositionLocalProvider(LocalJournalViewPreferences provides binding?.preferences, LocalThinkingTutor provides waitingTutor) {
+        PracticeHost(binding?.practice) {
         NotebookScreen(state, current, NotebookPanels(feedback = feedback?.let { FeedbackPresentation(it, workflow) },
             tutor = tutorState?.let { TutorPresentation(it, teacher) },
             conversation = conversationState?.let { ConversationPresentation(it, conversation) }), menu = menu)
+        }
         }
     }
 }
