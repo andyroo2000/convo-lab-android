@@ -82,7 +82,7 @@ private fun PracticeTranscript(state: PracticeState, session: PracticeSession) {
         if (receipt?.kind == "correct") anchor.bringIntoView()
     }
     turns.forEach { turn -> key(turn.id) {
-        Box(if (turn.id == latest?.id) Modifier.bringIntoViewRequester(anchor) else Modifier) {
+        Box(if (turn.id == receipt?.id) Modifier.bringIntoViewRequester(anchor) else Modifier) {
             PracticeBubble(state.portraits, learner = turn.role == "learner") {
                 PracticeText(turn.text, learner = turn.role == "learner", segments = turn.segments)
                 PracticeExamples(turn.blocks)

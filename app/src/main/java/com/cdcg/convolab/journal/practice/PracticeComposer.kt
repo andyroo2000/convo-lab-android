@@ -15,7 +15,6 @@ fun PracticeComposer(state: PracticeState, controller: PracticeController) {
     val input = LocalInputHost.current
     val keyboard = LocalSoftwareKeyboardController.current
     val typography = LocalJournalTypography.current
-    val progress = state.session?.progress
     val enabled = !state.busy && state.session?.error == null
     PracticeBubble(state.portraits, learner = true) {
         JournalWritingField(state.reply, controller::edit,

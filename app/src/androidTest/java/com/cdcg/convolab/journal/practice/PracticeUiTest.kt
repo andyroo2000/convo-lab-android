@@ -49,7 +49,7 @@ class PracticeUiTest {
         compose.onNodeWithText("Submit answer").performScrollTo().performClick()
         compose.waitUntil(5000) { controller.state.value.session?.version == 2 }
         compose.onNodeWithText("Describe yesterday’s dinner.").assertExists()
-        compose.onNodeWithText("正解！").assertExists()
+        compose.onNodeWithText("正解！").assertIsDisplayed()
         compose.onNodeWithText("Another example, please").assertDoesNotExist()
         compose.onNodeWithText("Let’s move on").performScrollTo().performClick()
         compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
