@@ -30,7 +30,7 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Import official Swift signing keys
         run: |
-          curl --fail --silent --show-error --location https://www.swift.org/keys/all-keys.asc -o "$RUNNER_TEMP/swift-signing-keys.asc"
+          curl --fail --silent --show-error --location --compressed https://www.swift.org/keys/all-keys.asc -o "$RUNNER_TEMP/swift-signing-keys.asc"
           gpg --batch --import "$RUNNER_TEMP/swift-signing-keys.asc"
       - uses: swift-actions/setup-swift@v3
         with:
