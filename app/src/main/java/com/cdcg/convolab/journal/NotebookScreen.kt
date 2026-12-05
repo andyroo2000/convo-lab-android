@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
@@ -148,7 +150,7 @@ private fun NotebookMessage(state: NotebookState, controller: NotebookController
         Text("Deletion is awaiting confirmation. Your local copy is kept until it succeeds.")
         TextButton(onClick = { controller.delete(state.draft) }, enabled = !state.busy) { Text("Retry deletion") }
     }
-    state.syncStatus?.let { Text(it, color = Color(0xFF586556), fontSize = 12.sp, modifier = Modifier.testTag("journal-sync-status")) }
+    JournalDraftSyncStatus(state.syncStatus)
     if (state.canRecoverCopy) {
         Text("This entry changed or was deleted elsewhere. Your writing is saved on this device.")
         TextButton(onClick = { controller.recoverCopy() }, enabled = !state.busy) { Text("Save as new") }
@@ -164,3 +166,13 @@ private fun NotebookMessage(state: NotebookState, controller: NotebookController
 }
 
 private fun actionPadding(compact: Boolean): Dp { return if (compact) 4.dp else 8.dp }
+
+@Composable
+internal fun JournalDraftSyncStatus(status: String?) {
+    Box {
+        // Measure the longest message at the current width and font scale.
+        Text("Saved on this device", fontSize = 12.sp, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
+        if (status != null) Text(status, color = Color(0xFF586556), fontSize = 12.sp,
+            modifier = Modifier.testTag("journal-sync-status"))
+    }
+}
