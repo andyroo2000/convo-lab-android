@@ -13,6 +13,7 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
     val state = mutableState.asStateFlow()
     private var polling: Job? = null
     private var saving: Job? = null
+    private var warmup: Pair<PracticeSource, Deferred<PracticeSession?>>? = null
     private val writes = Mutex()
     init {
         scope.launch {
@@ -22,7 +23,18 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
         }
     }
 
+    fun warmTopics(source: PracticeSource) {
+        if (warmup?.first == source || state.value.source == source) return
+        // A warm request never changes the open entry, its draft or the invitation.
+        warmup = source to scope.async {
+            try { api.prepare(source) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        }
+    }
+
     fun open(source: PracticeSource) = action {
+        val inflight = warmup?.takeIf { it.first == source && it.second.isActive }?.second
         if (state.value.source != source) {
             polling?.cancel()
             saving?.cancel()
@@ -31,7 +43,7 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
             val draft = withContext(io) { storage.read(source) }
             mutableState.value = PracticeState(source = source, draft = draft, sending = true, portraits = portraits)
         }
-        accept(api.prepare(source))
+        accept(inflight?.await() ?: api.prepare(source))
         loadPortraits()
     }
     fun select(id: String) { mutableState.update { it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id) } }

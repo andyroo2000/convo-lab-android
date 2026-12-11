@@ -2,6 +2,7 @@ package com.cdcg.convolab.journal.practice
 
 import com.cdcg.convolab.journal.JournalIds
 import com.cdcg.convolab.journal.JournalId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
@@ -63,6 +64,37 @@ class PracticeControllerTest {
         assertEquals("消さないで", gateway.requests.single().text)
     }
 
+    @Test fun visibleCorrectionsWarmOnceAndAnImmediateTapJoinsPreparation() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val gateway = PracticeFakeGateway().apply { prepareGate = gate }
+        val controller = PracticeController(gateway, PracticeMemory(), backgroundScope, StandardTestDispatcher(testScheduler))
+        controller.warmTopics(gateway.source)
+        controller.warmTopics(gateway.source)
+        runCurrent()
+        assertNull(controller.state.value.source)
+        assertFalse(controller.state.value.busy)
+        controller.open(gateway.source)
+        runCurrent()
+        assertEquals(1, gateway.prepares)
+        gate.complete(Unit)
+        runCurrent()
+        assertNotNull(controller.state.value.session)
+        assertEquals(1, gateway.prepares)
+    }
+
+    @Test fun failedWarmupDoesNotExposeAnErrorOrPreventExplicitPreparation() = runTest {
+        val gateway = PracticeFakeGateway().apply { fail = true }
+        val controller = PracticeController(gateway, PracticeMemory(), backgroundScope, StandardTestDispatcher(testScheduler))
+        controller.warmTopics(gateway.source)
+        runCurrent()
+        assertNull(controller.state.value.error)
+        assertNull(controller.state.value.session)
+        gateway.fail = false
+        controller.open(gateway.source)?.join()
+        assertNotNull(controller.state.value.session)
+        assertEquals(2, gateway.prepares)
+    }
+
     @Test fun preparationCanRetryAfterConnectionFailure() = runTest {
         val gateway = PracticeFakeGateway().apply { fail = true }
         val controller = PracticeController(gateway, PracticeMemory(), backgroundScope, StandardTestDispatcher(testScheduler))
@@ -118,7 +150,11 @@ private class PracticeFakeGateway : PracticeGateway {
     var fail = false
     var failGet = false
     var retries = 0
+    var prepares = 0
+    var prepareGate: CompletableDeferred<Unit>? = null
     override suspend fun prepare(source: PracticeSource): PracticeSession {
+        prepares++
+        prepareGate?.await()
         if (fail) throw IOException("Offline")
         return session
     }

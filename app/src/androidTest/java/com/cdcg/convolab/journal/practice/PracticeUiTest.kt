@@ -55,12 +55,29 @@ class PracticeUiTest {
         compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
     }
 
-    private fun mount(api: PracticeUiGateway): PracticeController {
+    @Test fun correctionInvitationWarmsBeforeTapAndRemainsClosed() {
+        val api = PracticeUiGateway()
+        val controller = makeController(api)
+        compose.setContent {
+            ConvoLabTheme { PracticeHost(controller) { PracticeInvitation(api.source) } }
+        }
+        compose.waitUntil(5000) { api.prepared }
+        compose.onNodeWithText("Choose practice topics").assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { controller.state.value.session != null }
+        compose.onNodeWithText("Open practice").assertIsDisplayed()
+        compose.onNodeWithText("Exercises").assertDoesNotExist()
+    }
+
+    private fun makeController(api: PracticeUiGateway): PracticeController {
         val storage = object : PracticeStorage {
             override fun read(source: PracticeSource) = PracticeDraft()
             override fun write(source: PracticeSource, draft: PracticeDraft) = Unit
         }
-        val controller = PracticeController(api, storage, scope)
+        return PracticeController(api, storage, scope)
+    }
+
+    private fun mount(api: PracticeUiGateway): PracticeController {
+        val controller = makeController(api)
         compose.setContent {
             val state by controller.state.collectAsState()
             ConvoLabTheme { PracticeScreen(state, controller) }
@@ -79,7 +96,11 @@ private class PracticeUiGateway(startInExercise: Boolean = false) : PracticeGate
         PracticeTurn("answer", "learner", "answer", "おもしろいでした", emptyList(), listOf(PracticeSegment("おもしろ", "おもしろ", "plain"), PracticeSegment("いでした", "いでした", "correction"))),
         PracticeTurn("feedback", "tutor", "feedback", "Use おもしろかったです to describe how the movie was.", listOf(PracticeBlock("", "映画[えいが]はおもしろかったです。", "The movie was interesting.")), emptyList()))
     private var session = PracticeSession("practice", source, 0, 1, false, null, null, PracticeProgress(if (startInExercise) "exercise" else "feedback", emptyList(), true, null, if (startInExercise) turns.take(1) else turns))
-    override suspend fun prepare(source: PracticeSource) = session
+    @Volatile var prepared = false
+    override suspend fun prepare(source: PracticeSource): PracticeSession {
+        prepared = true
+        return session
+    }
     override suspend fun get(id: String) = session
     override suspend fun retry(id: String) = session
     override suspend fun portraits(session: PracticeSession) = PracticePortraits()

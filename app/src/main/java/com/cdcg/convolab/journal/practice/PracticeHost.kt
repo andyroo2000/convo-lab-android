@@ -22,6 +22,7 @@ fun PracticeHost(controller: PracticeController?, content: @Composable () -> Uni
 fun PracticeInvitation(source: PracticeSource) {
     val controller = LocalPractice.current ?: return
     val state by controller.state.collectAsStateWithLifecycle()
+    LaunchedEffect(controller, source) { controller.warmTopics(source) }
     val selected = state.source == source && state.session != null
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         PracticeBubble(state.portraits) {
