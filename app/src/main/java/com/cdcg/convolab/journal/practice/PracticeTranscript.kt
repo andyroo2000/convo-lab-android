@@ -58,11 +58,11 @@ internal fun PracticeTranscript(state: PracticeState, session: PracticeSession) 
 }
 
 @Composable
-private fun TranscriptBubble(row: PracticeRow, portraits: PracticePortraits, anchor: Modifier) {
+private fun TranscriptBubble(row: PracticeRow, portraits: PracticePortraits, modifier: Modifier) {
     val turn = row.turn
     val learner = turn.role == "learner"
-    val reaction: (@Composable () -> Unit)? = if (row.receipt != null) { { CorrectReaction(anchor) } } else null
-    Box(if (reaction == null) anchor else Modifier) {
+    val reaction: (@Composable () -> Unit)? = if (row.receipt != null) { { CorrectReaction(modifier) } } else null
+    Box(if (reaction == null) modifier else Modifier) {
         PracticeBubble(portraits, learner, reaction) {
             PracticeText(turn.text, learner, turn.segments)
             PracticeExamples(turn.blocks)
