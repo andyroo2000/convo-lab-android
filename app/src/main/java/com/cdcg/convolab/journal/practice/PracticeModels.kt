@@ -12,7 +12,7 @@ data class PracticeExercise(val format: String, val instruction: String, val blo
 data class PracticeLesson(val teaching: PracticeTeaching, val exercise: PracticeExercise)
 data class PracticeSegment(val text: String, val reading: String, val kind: String)
 data class PracticeTurn(val id: String, val role: String, val kind: String, val text: String,
-    val blocks: List<PracticeBlock>, val segments: List<PracticeSegment>)
+    val blocks: List<PracticeBlock>, val segments: List<PracticeSegment>, val reinforcement: String? = null)
 data class PracticeProgress(val phase: String, val topics: List<PracticeTopic>, val topicsReady: Boolean,
     val lesson: PracticeLesson?, val turns: List<PracticeTurn>, val topicIndex: Int = 0)
 data class PracticeSession(val id: String, val source: PracticeSource, val replyRevision: Int, val version: Int,

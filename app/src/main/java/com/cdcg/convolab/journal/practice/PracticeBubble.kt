@@ -29,13 +29,21 @@ object PracticeColors {
 }
 
 @Composable
-fun PracticeBubble(portraits: PracticePortraits, learner: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun PracticeBubble(
+    portraits: PracticePortraits,
+    learner: Boolean = false,
+    reaction: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
     val shape = PracticeBubbleShape(learner)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
         if (!learner) PracticePortrait(portraits, false)
-        Column(Modifier.weight(1f).background(if (learner) PracticeColors.Green else PracticeColors.Blue, shape)
-            .border(BorderStroke(1.dp, if (learner) PracticeColors.GreenBorder else PracticeColors.BlueBorder), shape).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy((-10).dp)) {
+            Column(Modifier.fillMaxWidth().background(if (learner) PracticeColors.Green else PracticeColors.Blue, shape)
+                .border(BorderStroke(1.dp, if (learner) PracticeColors.GreenBorder else PracticeColors.BlueBorder), shape).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+            reaction?.invoke()
+        }
         if (learner) PracticePortrait(portraits, true)
     }
 }

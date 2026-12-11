@@ -25,7 +25,7 @@ object PracticeJson {
     private fun turn(json: JSONObject) = PracticeTurn(json.getString("id"), json.getString("role"), json.getString("kind"), json.getString("text"),
         json.getJSONArray("blocks").objects(::block), json.getJSONArray("segments").objects {
             PracticeSegment(it.getString("text"), it.getString("reading"), it.getString("kind"))
-        })
+        }, json.nullableString("reinforcement"))
     fun request(value: PracticeRequest): JSONObject = JSONObject().put("requestId", value.requestId).put("expectedVersion", value.expectedVersion)
         .put("action", value.action).apply { value.text?.let { put("text", it) }; value.topicIds?.let { put("topicIds", JSONArray(it)) } }
     fun request(json: JSONObject) = PracticeRequest(json.getString("requestId"), json.getInt("expectedVersion"), json.getString("action"),

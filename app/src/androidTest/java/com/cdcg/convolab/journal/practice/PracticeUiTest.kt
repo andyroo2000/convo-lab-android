@@ -1,6 +1,7 @@
 package com.cdcg.convolab.journal.practice
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -11,6 +12,7 @@ import com.cdcg.convolab.journal.JournalIds
 import com.cdcg.convolab.typing.TestOutput
 import com.cdcg.convolab.ui.ConvoLabTheme
 import kotlinx.coroutines.*
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -49,10 +51,42 @@ class PracticeUiTest {
         compose.onNodeWithText("Submit answer").performScrollTo().performClick()
         compose.waitUntil(5000) { controller.state.value.session?.version == 2 }
         compose.onNodeWithText("Describe yesterday’s dinner.").assertExists()
-        compose.onNodeWithText("正解！").assertIsDisplayed()
+        compose.onNodeWithText("いいですね！").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Correct").assertIsDisplayed()
+        compose.onNodeWithText("正解！").assertDoesNotExist()
+        compose.onNodeWithText("かった marks the past tense here.").assertIsDisplayed()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        assertTrue(device.takeScreenshot(TestOutput.file("journal-practice-reaction.png")))
         compose.onNodeWithText("Another example, please").assertDoesNotExist()
         compose.onNodeWithText("Let’s move on").performScrollTo().performClick()
         compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
+    }
+
+    @Test fun receivedNotesAppearOnlyOnAnnotatedReceipts() {
+        val session = receivedSession()
+        compose.setContent { ConvoLabTheme { Column { PracticeTranscript(PracticeState(), session) } } }
+        compose.onAllNodesWithText("いいですね！").assertCountEquals(3)
+        compose.onAllNodesWithText("に marks the destination.").assertCountEquals(1)
+        compose.onNodeWithText("正解！").assertDoesNotExist()
+        compose.onNodeWithText("null").assertDoesNotExist()
+    }
+
+    private fun receivedSession(): PracticeSession {
+        val payload = JSONObject("""
+            {
+              "id":"${JournalIds.newId()}", "entryId":"${JournalIds.newId()}", "analysisId":"${JournalIds.newId()}",
+              "replyRevision":0, "version":2, "busy":false,
+              "state":{"phase":"exercise", "topics":[], "topicsReady":true, "topicIndex":0, "turns":[
+                {"id":"a1","role":"learner","kind":"answer","text":"はい","blocks":[],"segments":[]},
+                {"id":"c1","role":"tutor","kind":"correct","text":"正解！","blocks":[],"segments":[]},
+                {"id":"a2","role":"learner","kind":"answer","text":"そうです","blocks":[],"segments":[]},
+                {"id":"c2","role":"tutor","kind":"correct","text":"正解！","blocks":[],"segments":[],"reinforcement":null},
+                {"id":"a3","role":"learner","kind":"answer","text":"図書館に行きました。","blocks":[],"segments":[]},
+                {"id":"c3","role":"tutor","kind":"correct","text":"正解！","blocks":[],"segments":[],"reinforcement":"に marks the destination."}
+              ]}
+            }
+        """)
+        return PracticeJson.session(payload)
     }
 
     @Test fun correctionInvitationWarmsBeforeTapAndRemainsClosed() {
@@ -108,7 +142,7 @@ private class PracticeUiGateway(startInExercise: Boolean = false) : PracticeGate
         val progress = if (request.action == "answer") {
             session.progress.copy(turns = session.progress.turns + listOf(
                 PracticeTurn("answer", "learner", "answer", requireNotNull(request.text), emptyList(), emptyList()),
-                PracticeTurn("correct", "tutor", "correct", "正解！", emptyList(), emptyList()),
+                PracticeTurn("correct", "tutor", "correct", "正解！", emptyList(), emptyList(), "かった marks the past tense here."),
                 PracticeTurn("next", "tutor", "question", "Describe yesterday’s dinner.", emptyList(), emptyList())))
         } else session.progress.copy(phase = "complete")
         session = session.copy(version = session.version + 1, progress = progress)
