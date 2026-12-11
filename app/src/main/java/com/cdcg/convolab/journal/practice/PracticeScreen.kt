@@ -8,6 +8,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -19,20 +22,25 @@ import com.cdcg.convolab.ui.JournalBubbles
 fun PracticeScreen(state: PracticeState, controller: PracticeController) {
     val input = remember { JournalInputHost() }
     val scroll = rememberScrollState()
+    val delivery = remember(controller) { PracticeDelivery(scroll) }
     val phase = state.session?.progress?.phase
+    val active = delivery.current(state)
     BackHandler { input.finish(); controller.page(false) }
     LifecycleStartEffect(controller) {
         controller.resume()
-        onStopOrDispose { input.finish(); controller.stop() }
+        onStopOrDispose { delivery.clear(); input.finish(); controller.stop() }
     }
     CompositionLocalProvider(LocalInputHost provides input) {
         Column(Modifier.fillMaxSize().background(PracticeColors.Paper).safeDrawingPadding().imePadding()) {
-            Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            val minimum = active?.minHeight(LocalDensity.current) ?: 0.dp
+            Column(Modifier.weight(1f).onGloballyPositioned { delivery.viewportTop = it.positionInRoot().y }
+                .verticalScroll(scroll).heightIn(min = minimum).padding(horizontal = 18.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 TextButton(onClick = { input.finish(); controller.page(false) }) { Text("← Back to Journal") }
                 Text(if (phase == "complete") "Practice finished" else "Exercises", fontFamily = JournalBrand.Serif, fontSize = 34.sp, color = PracticeColors.Ink)
-                if (phase != "complete" && phase != "topics") TextButton(onClick = { controller.send("finish") }, enabled = !state.busy) { Text("Finish for now") }
-                PracticeLessonContent(state, controller)
-                PracticeStatus(state, controller)
+                if (phase != "complete" && phase != "topics") TextButton(onClick = { controller.send("finish") }, enabled = !state.busy && active == null) { Text("Finish for now") }
+                PracticeLessonContent(state, controller, delivery, active)
+                if (active == null) PracticeStatus(state, controller)
             }
             JournalInputFooter(compact = false) { }
         }
@@ -40,15 +48,24 @@ fun PracticeScreen(state: PracticeState, controller: PracticeController) {
 }
 
 @Composable
-private fun PracticeLessonContent(state: PracticeState, controller: PracticeController) {
+private fun PracticeLessonContent(
+    state: PracticeState, controller: PracticeController, delivery: PracticeDelivery, active: PracticeExchange?
+) {
     val session = state.session ?: return
     val progress = session.progress
-    if (progress.phase == "complete") { PracticeCompletion(state, controller); return }
+    if (progress.phase == "complete" && active == null) { PracticeCompletion(state, controller); return }
+    PracticeLeadIn(state, controller, progress)
+    PracticeTranscript(state, session, active, delivery.viewportTop)
+    if (active != null) return
+    val send: (String) -> Unit = { delivery.send(state, controller, it) }
+    if (progress.phase in listOf("explanation", "exercise", "feedback")) PracticeActions(state, controller, send)
+    if (state.showsComposer) PracticeComposer(state, controller, send)
+}
+
+@Composable
+private fun PracticeLeadIn(state: PracticeState, controller: PracticeController, progress: PracticeProgress) {
     if (progress.phase == "topics" && progress.topicsReady) PracticeTopics(state, controller)
     if (progress.phase == "explanation") PracticeExplanation(state)
-    PracticeTranscript(state, session)
-    if (progress.phase in listOf("explanation", "exercise", "feedback")) PracticeActions(state, controller)
-    if (state.showsComposer) PracticeComposer(state, controller)
 }
 
 @Composable

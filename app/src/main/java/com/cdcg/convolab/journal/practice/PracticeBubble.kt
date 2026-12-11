@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import com.cdcg.convolab.ui.JournalBubbles
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.*
@@ -49,7 +50,7 @@ fun PracticeBubble(
 }
 
 @Composable
-private fun PracticePortrait(portraits: PracticePortraits, learner: Boolean) {
+internal fun PracticePortrait(portraits: PracticePortraits, learner: Boolean) {
     Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(Modifier.size(80.dp).background(Color.White, CircleShape).border(1.dp, PracticeColors.BlueBorder, CircleShape)) {
             if (learner) portraits.narrator?.let { VoicePortrait(it, Modifier.fillMaxSize()) }
@@ -61,7 +62,7 @@ private fun PracticePortrait(portraits: PracticePortraits, learner: Boolean) {
 
 // The tail projects into the gutter. Paint a single continuous stroke on the union
 // so the border is not clipped at the content bounds or drawn across the join.
-private fun Modifier.speechBubble(learner: Boolean) = drawWithCache {
+internal fun Modifier.speechBubble(learner: Boolean) = drawWithCache {
     val width = JournalBubbles.Width.toPx()
     val inset = width / 2
     val radius = 18.dp.toPx()
@@ -74,8 +75,9 @@ private fun Modifier.speechBubble(learner: Boolean) = drawWithCache {
     val triangle = Path().apply { moveTo(edge, center - tail); lineTo(point, center); lineTo(edge, center + tail); close() }
     val outline = Path.combine(PathOperation.Union, body, triangle)
     val stroke = Stroke(width, join = StrokeJoin.Round)
-    onDrawBehind {
+    onDrawWithContent {
         drawPath(outline, if (learner) PracticeColors.Green else PracticeColors.Blue)
+        clipPath(body) { this@onDrawWithContent.drawContent() }
         drawPath(outline, if (learner) JournalBubbles.LearnerLine else JournalBubbles.TutorLine, style = stroke)
     }
 }

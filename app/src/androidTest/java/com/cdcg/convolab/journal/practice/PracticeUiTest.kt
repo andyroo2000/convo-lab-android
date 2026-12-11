@@ -1,5 +1,8 @@
 package com.cdcg.convolab.journal.practice
 
+import android.animation.ValueAnimator
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -72,6 +75,46 @@ class PracticeUiTest {
         compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
     }
 
+    @Test fun answerMotionKeepsTheNextPromptAndActionsHiddenUntilExpansion() {
+        val controller = mount(PracticeUiGateway(startInExercise = true))
+        compose.runOnIdle { controller.edit("おもしろかったです") }
+        val submit = compose.onNodeWithText("Submit answer").performScrollTo()
+        compose.mainClock.autoAdvance = false
+        try {
+            submit.performClick()
+            compose.waitUntil(5000) { controller.state.value.session?.version == 2 }
+            frame(112, "pop")
+            val reaction = compose.onNodeWithContentDescription("Correct").assertIsDisplayed()
+            if (ValueAnimator.areAnimatorsEnabled()) assertReplyFrames(reaction)
+            compose.onNodeWithTag("practice-typing").assertDoesNotExist()
+            compose.onNodeWithText("Describe yesterday’s dinner.").assertIsDisplayed()
+            compose.onNodeWithText("Submit answer").assertExists()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    private fun assertReplyFrames(reaction: SemanticsNodeInteraction) {
+        frame(368, "dots")
+        compose.onNodeWithTag("practice-typing").assertIsDisplayed()
+        compose.onNodeWithText("Describe yesterday’s dinner.").assertDoesNotExist()
+        compose.onNodeWithText("Submit answer").assertDoesNotExist()
+        val before = reaction.getUnclippedBoundsInRoot().top
+        frame(416, "expand")
+        frame(112, "crossfade")
+        frame(240, "ready")
+        assertTrue(reaction.getUnclippedBoundsInRoot().top <= before)
+    }
+
+    private fun frame(elapsed: Long, name: String) {
+        compose.mainClock.advanceTimeBy(elapsed)
+        compose.waitForIdle()
+        val frame = compose.onRoot().captureToImage().asAndroidBitmap()
+        TestOutput.file("practice-motion-$name.png").outputStream().use {
+            assertTrue(frame.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
     @Test fun receivedNotesAppearOnlyOnAnnotatedReceipts() {
         val session = receivedSession()
         compose.setContent { ConvoLabTheme {
@@ -79,6 +122,7 @@ class PracticeUiTest {
                 PracticeTranscript(PracticeState(portraits = fixturePortraits), session)
             }
         } }
+        compose.onNodeWithTag("practice-typing").assertDoesNotExist()
         compose.onAllNodesWithContentDescription("Correct").assertCountEquals(3)
         compose.onAllNodesWithText("That’s right, に marks the destination.").assertCountEquals(1)
         compose.onNodeWithText("Now try this one.").assertDoesNotExist()

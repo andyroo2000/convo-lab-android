@@ -1,5 +1,7 @@
 package com.cdcg.convolab.journal.practice
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -11,56 +13,88 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import com.cdcg.convolab.R
 import com.cdcg.convolab.ui.JournalBubbles
 
 @Composable
-internal fun PracticeTranscript(state: PracticeState, session: PracticeSession) {
+internal fun PracticeTranscript(
+    state: PracticeState, session: PracticeSession, exchange: PracticeExchange? = null, viewportTop: Float = 0f
+) {
     val turns = session.progress.turns
     val rows = remember(turns) { practiceRows(turns) }
-    val latest = turns.lastOrNull()
-    val receipt = if (latest?.isQuestion == true) turns.getOrNull(turns.lastIndex - 1) else latest
-    val anchor = remember { BringIntoViewRequester() }
-    LaunchedEffect(latest?.id) {
-        if (receipt?.isReceipt == true) anchor.bringIntoView()
+    val reply = exchange?.tutor(rows)
+    val focus = Modifier.transcriptFocus(rows, exchange)
+    rows.forEach { row ->
+        if (row !== reply) key(row.turn.id) {
+            val pop = row.reaction?.let { exchange?.isNew(it.receiptId) } == true
+            Box(if (row === rows.last()) focus else Modifier) { TranscriptBubble(row, state.portraits, pop) }
+        }
     }
-    rows.forEach { row -> key(row.turn.id) {
-        val target = !row.noteOnly && (row.reaction?.receiptId ?: row.turn.id) == receipt?.id
-        TranscriptBubble(row, state.portraits, if (target) Modifier.bringIntoViewRequester(anchor) else Modifier)
-    } }
-    session.pendingText?.let { PracticeBubble(state.portraits, learner = true) { PracticeText(it, learner = true) } }
+    val pending = if (exchange == null) session.pendingText else exchange.pending(rows)
+    pending?.let { PracticeBubble(state.portraits, learner = true) { PracticeText(it, learner = true) } }
+    if (exchange != null) key(exchange) { LiveTutorReply(state, exchange, reply, viewportTop) }
+}
+
+// Only scroll on a newly encountered row outside a live exchange. Once the
+// animation hands off to the settled transcript, the turn ID is unchanged.
+@Composable
+private fun Modifier.transcriptFocus(rows: List<PracticeRow>, exchange: PracticeExchange?): Modifier {
+    val anchor = remember { BringIntoViewRequester() }
+    val last = rows.lastOrNull()
+    val bounds = remember { mutableStateOf(IntSize.Zero) }
+    val includeBadge = rows.getOrNull(rows.lastIndex - 1)?.reaction != null
+    val above = with(LocalDensity.current) { if (includeBadge) 80.dp.toPx() else 0f }
+    LaunchedEffect(last?.turn?.id) {
+        if (last == null || exchange != null) return@LaunchedEffect
+        withFrameNanos { }
+        val size = bounds.value
+        anchor.bringIntoView(Rect(0f, -above, size.width.toFloat(), size.height.toFloat()))
+    }
+    return bringIntoViewRequester(anchor).onSizeChanged { bounds.value = it }
 }
 
 @Composable
-internal fun TranscriptBubble(row: PracticeRow, portraits: PracticePortraits, modifier: Modifier = Modifier) {
+internal fun TranscriptBubble(row: PracticeRow, portraits: PracticePortraits, pop: Boolean = false) {
+    val reaction: (@Composable () -> Unit)? = row.reaction?.let { { CorrectReaction(it.emoji, pop) } }
+    PracticeBubble(portraits, row.turn.role == "learner", reaction) { TranscriptText(row) }
+}
+
+@Composable
+internal fun TranscriptText(row: PracticeRow) {
     val turn = row.turn
-    val learner = turn.role == "learner"
-    val reaction: (@Composable () -> Unit)? = row.reaction?.let { { CorrectReaction(it.emoji, modifier) } }
-    Box(if (reaction == null) modifier else Modifier) {
-        PracticeBubble(portraits, learner, reaction) {
-            row.note?.let { PracticeText(it) }
-            if (!row.noteOnly) {
-                if (row.note != null) HorizontalDivider(color = Color(0xFFC6D9EE))
-                Column(verticalArrangement = Arrangement.spacedBy(if (row.needsCue) 4.dp else 16.dp)) {
-                    if (row.needsCue) PracticeText(NEXT_CUE)
-                    if (turn.text.isNotBlank()) PracticeText(turn.text, learner, turn.segments)
-                    PracticeExamples(turn.blocks)
-                }
-            }
+    row.note?.let { PracticeText(it) }
+    if (!row.noteOnly) {
+        if (row.note != null) HorizontalDivider(color = Color(0xFFC6D9EE))
+        Column(verticalArrangement = Arrangement.spacedBy(if (row.needsCue) 4.dp else 16.dp)) {
+            if (row.needsCue) PracticeText(NEXT_CUE)
+            if (turn.text.isNotBlank()) PracticeText(turn.text, turn.role == "learner", turn.segments)
+            PracticeExamples(turn.blocks)
         }
     }
 }
 
 @Composable
-private fun CorrectReaction(emoji: String, modifier: Modifier) {
+private fun CorrectReaction(emoji: String, pop: Boolean) {
     val label = stringResource(R.string.correct_reaction)
+    val scale = remember { Animatable(if (pop) 0.68f else 1f) }
+    LaunchedEffect(Unit) {
+        if (pop) scale.animateTo(1f, keyframes { durationMillis = 220; 1.08f at 140 })
+    }
     Surface(
-        modifier.padding(start = 9.dp).size(41.dp).clearAndSetSemantics {
+        Modifier.padding(start = 9.dp).size(41.dp).graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+            alpha = ((scale.value - 0.68f) / 0.32f).coerceIn(0f, 1f)
+        }.clearAndSetSemantics {
             liveRegion = LiveRegionMode.Polite
             contentDescription = label
         },
