@@ -24,6 +24,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 
+// Journal uses a fixed paper palette even when the device theme is dark.
+internal object JournalBubbles {
+    val Width = 1.dp
+    val TutorLine = Color(0xFFB6CDE5)
+    val LearnerLine = Color(0xFFADCA9E)
+    val Reaction = Color(0xFF7499C2)
+    val Tutor = BorderStroke(Width, TutorLine)
+    val Learner = BorderStroke(Width, LearnerLine)
+}
+
 object JournalStyle {
     val Paper = Color(0xFFFFFDF7)
     val Ink = Color(0xFF4B1800)
@@ -77,9 +87,13 @@ fun JournalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 }
 
 @Composable
-fun JournalCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun JournalCard(
+    modifier: Modifier = Modifier,
+    border: BorderStroke = BorderStroke(1.dp, JournalStyle.Border),
+    content: @Composable ColumnScope.() -> Unit
+) {
     Surface(modifier, color = JournalStyle.Paper, contentColor = JournalStyle.Ink,
-        shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, JournalStyle.Border)) {
+        shape = RoundedCornerShape(18.dp), border = border) {
         Column {
             Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0xFF398B47)))
             ProvideTextStyle(JournalStyle.Body) {

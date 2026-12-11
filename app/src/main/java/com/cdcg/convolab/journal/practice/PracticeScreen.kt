@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.cdcg.convolab.journal.input.*
 import com.cdcg.convolab.ui.JournalBrand
+import com.cdcg.convolab.ui.JournalBubbles
 
 @Composable
 fun PracticeScreen(state: PracticeState, controller: PracticeController) {
@@ -52,6 +53,11 @@ private fun PracticeLessonContent(state: PracticeState, controller: PracticeCont
 
 @Composable
 private fun PracticeCompletion(state: PracticeState, controller: PracticeController) {
+    val turns = state.session?.progress?.turns.orEmpty()
+    if (turns.lastOrNull()?.isReceipt == true) {
+        val rows = remember(turns) { practiceRows(turns) }
+        rows.takeLast(if (rows.last().noteOnly) 2 else 1).forEach { TranscriptBubble(it, state.portraits) }
+    }
     PracticeBubble(state.portraits) { PracticeText("We can stop here. You can come back whenever you’d like to practice more.") }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PracticeButton("Back to Journal") { controller.page(false) }
@@ -62,7 +68,7 @@ private fun PracticeCompletion(state: PracticeState, controller: PracticeControl
 @Composable
 private fun PracticeExplanation(state: PracticeState) {
     val teaching = state.session?.progress?.lesson?.teaching ?: return
-    Surface(color = PracticeColors.Green, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+    Surface(color = PracticeColors.Green, border = JournalBubbles.Learner, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             PracticeText(teaching.title); PracticeText(teaching.explanation); PracticeExamples(teaching.examples)
         }

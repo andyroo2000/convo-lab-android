@@ -2,7 +2,6 @@ package com.cdcg.convolab.journal.feedback
 
 import android.animation.ValueAnimator
 import android.os.SystemClock
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,7 +31,7 @@ fun JournalThinking(lastAnswer: String? = null, returnToDraft: (() -> Unit)? = n
     val phrase = remember { ThinkingPhrases.next() }
     val reducedMotion = !ValueAnimator.areAnimatorsEnabled()
     val elapsed = thinkingElapsed(reducedMotion)
-    Surface(color = Color(0xFFFFFDF6), contentColor = Color(0xFF542006), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFFD8E4F2))) {
+    Surface(color = Color(0xFFFFFDF6), contentColor = Color(0xFF542006), shape = RoundedCornerShape(16.dp), border = JournalBubbles.Tutor) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp).testTag("journal-thinking"), horizontalAlignment = Alignment.CenterHorizontally) {
             ThinkingOrnament(elapsed, reducedMotion)
             Spacer(Modifier.height(28.dp))

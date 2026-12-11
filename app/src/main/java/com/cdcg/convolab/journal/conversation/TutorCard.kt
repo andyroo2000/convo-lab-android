@@ -54,7 +54,7 @@ fun TeacherQuestion(question: TutorQuestion, parentId: JournalId? = null) {
     val source = remember(parentId, question) { parentId?.let { AudioSource(it,
         AudioContent.Question(JournalId(question.id), question.text, question.reading.ifBlank { question.text }, "${question.tutor?.name ?: "Tutor"}'s question")) } }
     var english by rememberSaveable(question.id) { mutableStateOf(false) }
-    Surface(color = Color.White, contentColor = JournalBrand.Ink, shape = RoundedCornerShape(12.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD9E6F2))) {
+    Surface(color = Color.White, contentColor = JournalBrand.Ink, shape = RoundedCornerShape(12.dp), border = JournalBubbles.Tutor) {
         Column {
             Row(Modifier.fillMaxWidth().background(Color(0xFFE4EFFC)).padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 question.tutor?.let { TutorPortrait(it, Modifier.size(88.dp)) }

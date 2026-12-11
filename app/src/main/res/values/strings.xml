@@ -2,4 +2,5 @@
     <string name="app_name">ConvoLab</string>
     <string name="welcome_title">A little Japanese, every day.</string>
     <string name="welcome_message">ConvoLab for Android is taking shape. Your Japanese journal is coming soon.</string>
+    <string name="correct_reaction">Correct</string>
 </resources>
