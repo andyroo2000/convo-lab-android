@@ -21,6 +21,8 @@ import com.cdcg.convolab.journal.JournalId
 import com.cdcg.convolab.journal.JournalIds
 import com.cdcg.convolab.typing.TestOutput
 import com.cdcg.convolab.ui.ConvoLabTheme
+import com.cdcg.convolab.ui.AccountMenu
+import androidx.compose.ui.semantics.SemanticsActions
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import org.junit.After
@@ -56,8 +58,9 @@ class PracticeUiTest {
         compose.onNodeWithText("Another example, please").assertDoesNotExist()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         assertTrue(device.takeScreenshot(TestOutput.file("journal-practice-feedback.png")))
-        compose.onNodeWithText("Finish practice").performClick()
+        compose.onNodeWithContentDescription("Finish practice").performClick()
         compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
+        assertEquals("finish", api.sent)
         compose.onNodeWithText("Practice again").performScrollTo().assertIsDisplayed()
     }
     @Test fun reviewedAnswerShowsNextQuestionAndKeepsMoveOnAvailable() {
@@ -84,8 +87,7 @@ class PracticeUiTest {
         compose.onNodeWithText("Another example, please").assertDoesNotExist()
         compose.onNodeWithText("Keep practicing").assertDoesNotExist()
         compose.onNodeWithContentDescription("Your answer").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Practice options").performClick()
-        compose.onNodeWithText("Skip to next point").performClick()
+        compose.onNodeWithContentDescription("Next point").assertIsEnabled().performClick()
         compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
     }
 
@@ -163,10 +165,58 @@ class PracticeUiTest {
         compose.onNodeWithText("Ask your tutor").performClick()
     }
 
+    @Test fun aNarrowHeaderStaysPinnedAndCanReturnToTheLatestMessage() {
+        val api = PracticeUiGateway(startInExercise = true, longHistory = true)
+        val controller = makeController(api)
+        compose.setContent {
+            val state by controller.state.collectAsState()
+            ConvoLabTheme { Box(Modifier.width(320.dp)) {
+                PracticeScreen(state, controller, menu = { AccountMenu("Akiko", {}, null) })
+            } }
+        }
+        compose.runOnIdle { controller.open(api.source) }
+        compose.waitUntil(5000) { controller.state.value.session != null }
+        val log = compose.onNodeWithTag("practice-transcript")
+        val header = compose.onNodeWithTag("practice-header")
+        val top = header.getUnclippedBoundsInRoot()
+        val field = compose.onNodeWithContentDescription("Your answer")
+        val bottom = field.getUnclippedBoundsInRoot()
+        compose.onNodeWithContentDescription("Next point").assertIsNotEnabled()
+        compose.onNodeWithText("1 / 2").assertIsDisplayed()
+        compose.onNodeWithText("Past obligations").assertIsDisplayed()
+        log.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -100000f) }
+        frame(500, "header-top")
+        log.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 450f) }
+        frame(500, "header-scrolled")
+        assertEquals(top, header.getUnclippedBoundsInRoot())
+        assertEquals(bottom, field.getUnclippedBoundsInRoot())
+        compose.onNodeWithText("↓ Latest message").assertIsDisplayed().performClick()
+        compose.onNodeWithText("↓ Latest message").assertDoesNotExist()
+        compose.onNodeWithText("Reply to your friend now.").assertIsDisplayed()
+    }
+
+    @Test fun backReturnsToTheEntryWithTheUnsentReplyIntact() {
+        val api = PracticeUiGateway(startInExercise = true)
+        val controller = makeController(api)
+        compose.setContent {
+            ConvoLabTheme { PracticeHost(controller) { PracticeInvitation(api.source) } }
+        }
+        val invitation = compose.onNodeWithText("Choose practice topics")
+        invitation.performClick()
+        compose.waitUntil(5000) { controller.state.value.session != null }
+        compose.onNodeWithContentDescription("Next point").assertIsNotEnabled()
+        compose.runOnIdle { controller.edit("未送信") }
+        compose.onNodeWithContentDescription("Back to entry").performClick()
+        invitation.assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { controller.state.value.inLesson && !controller.state.value.sending }
+        compose.onNodeWithContentDescription("Your answer").assertTextContains("未送信")
+        assertNull(api.sent)
+    }
+
     @Test fun feedbackOffersOnlyContinuationAndTheNextPointWhenOneRemains() {
         val api = PracticeUiGateway(multiple = true)
         mount(api)
-        compose.onNodeWithText("Next point").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Next point").assertIsDisplayed()
         compose.onNodeWithText("Say something else").assertDoesNotExist()
         compose.onNodeWithContentDescription("Your answer").assertDoesNotExist()
         compose.onNodeWithText("Keep practicing").assertIsDisplayed().performClick()
@@ -176,7 +226,7 @@ class PracticeUiTest {
     @Test fun receivedNotesAppearOnlyOnAnnotatedReceipts() {
         val session = receivedSession()
         assertEquals(listOf("second"), session.progress.topicIds)
-        assertFalse(session.progress.canSkip)
+        assertFalse(PracticePoint(session.progress).hasNext)
         compose.setContent { ConvoLabTheme {
             Column(Modifier.width(300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 PracticeTranscript(PracticeState(portraits = fixturePortraits), session)
@@ -229,8 +279,8 @@ class PracticeUiTest {
         compose.onNodeWithText("Choose practice topics").assertIsDisplayed().performClick()
         compose.waitUntil(5000) { controller.state.value.session != null }
         compose.onNodeWithText("Open practice").assertDoesNotExist()
-        compose.onNodeWithText("Exercises").assertExists()
-        compose.onNodeWithText("Finish practice").assertIsDisplayed()
+        compose.onNodeWithText("Exercises").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Finish practice").assertIsDisplayed()
         compose.onNodeWithText("Keep practicing").assertIsDisplayed()
     }
 
@@ -260,13 +310,21 @@ private val fixturePortraits = PracticePortraits(
     NarrationVoice("1", "Narrator", "male-02-v2")
 )
 
-private class PracticeUiGateway(startInExercise: Boolean = false, multiple: Boolean = startInExercise) : PracticeGateway {
+private class PracticeUiGateway(startInExercise: Boolean = false, multiple: Boolean = startInExercise, longHistory: Boolean = false) : PracticeGateway {
     val source = PracticeSource(JournalId(JournalIds.newId()), JournalId(JournalIds.newId()))
     private val turns = listOf(
         PracticeTurn("question", "tutor", "question", "Tell your friend that the movie was interesting.", listOf(PracticeBlock("A", "映画[えいが]はどうでしたか。", "How was the movie?")), emptyList()),
         PracticeTurn("answer", "learner", "answer", "おもしろいでした", emptyList(), listOf(PracticeSegment("おもしろ", "おもしろ", "plain"), PracticeSegment("いでした", "いでした", "correction"))),
         PracticeTurn("feedback", "tutor", "feedback", "Use おもしろかったです to describe how the movie was.", listOf(PracticeBlock("", "映画[えいが]はおもしろかったです。", "The movie was interesting.")), emptyList()))
-    private var session = PracticeSession("practice", source, 0, 1, false, null, null, PracticeProgress(if (startInExercise) "exercise" else "feedback", emptyList(), true, null, if (startInExercise) turns.take(1) else turns,
+    private val topics = listOf(PracticeTopic("one", "Past obligations", "correction", ""),
+        PracticeTopic("two", "Giving a reason", "correction", ""))
+    private val history = when {
+        longHistory -> List(8) { turns.first().copy(id = "earlier-$it") } +
+            turns.first().copy(id = "last", text = "Reply to your friend now.", blocks = emptyList())
+        startInExercise -> turns.take(1)
+        else -> turns
+    }
+    private var session = PracticeSession("practice", source, 0, 1, false, null, null, PracticeProgress(if (startInExercise) "exercise" else "feedback", topics, true, null, history,
         topicIds = if (multiple) listOf("one", "two") else listOf("two")))
     @Volatile var prepared = false
     @Volatile var sent: String? = null

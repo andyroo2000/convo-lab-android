@@ -7,30 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-@Composable
-internal fun PracticeOptions(state: PracticeState, enabled: Boolean, ask: () -> Unit, send: (String) -> Unit) {
-    val progress = state.session?.progress ?: return
-    if (state.asking) return
-    if (progress.phase !in listOf("explanation", "exercise", "feedback")) return
-    var open by remember(progress.phase) { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }, enabled = enabled,
-            modifier = Modifier.semantics { contentDescription = "Practice options" }) {
-            Text("•••", color = PracticeColors.Accent)
-        }
-        DropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Ask your tutor") }, onClick = { open = false; ask() })
-            if (progress.canSkip) {
-                DropdownMenuItem(text = { Text("Skip to next point") }, onClick = { open = false; send("next") })
-            }
-        }
-    }
-}
 
 @Composable
 internal fun PracticeDock(state: PracticeState, controller: PracticeController, delivery: PracticeDelivery, active: PracticeExchange?) {
@@ -51,14 +29,10 @@ internal fun PracticeDock(state: PracticeState, controller: PracticeController, 
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.Center) {
                 PracticeChoice("Keep practicing") { send("another") }
-                PracticeChoice(if (progress.hasNextPoint) "Next point" else "Finish practice") { send("next") }
             }
         }
     }
 }
-
-internal val PracticeProgress.canSkip: Boolean
-    get() = phase == "exercise" && hasNextPoint && turns.any { it.isReceipt }
 
 @Composable
 private fun PracticeChoice(text: String, choose: () -> Unit) {
