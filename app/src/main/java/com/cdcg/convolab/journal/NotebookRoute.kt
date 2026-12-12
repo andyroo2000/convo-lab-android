@@ -59,7 +59,7 @@ fun NotebookRoute(account: Account, sessions: SessionController, menu: @Composab
         val conversation = binding?.conversation?.session?.collectAsStateWithLifecycle()?.value
         val conversationState = conversation?.state?.collectAsStateWithLifecycle()?.value
         CompositionLocalProvider(LocalJournalViewPreferences provides binding?.preferences, LocalThinkingTutor provides waitingTutor) {
-        PracticeHost(binding?.practice) {
+        PracticeHost(binding?.practice, contents = { current.showContents(true) }, menu = menu) {
         NotebookScreen(state, current, NotebookPanels(feedback = feedback?.let { FeedbackPresentation(it, workflow) },
             tutor = tutorState?.let { TutorPresentation(it, teacher) },
             conversation = conversationState?.let { ConversationPresentation(it, conversation) }), menu = menu)

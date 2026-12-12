@@ -47,13 +47,15 @@ internal fun PracticeComposer(state: PracticeState, controller: PracticeControll
         }
     }
     HorizontalDivider(color = Color(0xFFDFDFD2))
-    Row(Modifier.fillMaxWidth().background(Color(0xFFF3F2E9)).padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-        if (state.asking) DismissMessage(enabled, close)
-        Box(Modifier.weight(1f)) { PracticeField(state, controller, enabled, submit) }
-        AnimatedVisibility(state.reply.isNotBlank(), enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = .72f),
-            exit = ExitTransition.None) {
-            SendReply(state.asking, enabled && state.canSubmit, submit)
+    Box(Modifier.fillMaxWidth().background(Color(0xFFF3F2E9)), contentAlignment = Alignment.Center) {
+        Row(Modifier.widthIn(max = 688.dp).fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            if (state.asking) DismissMessage(enabled, close)
+            Box(Modifier.weight(1f)) { PracticeField(state, controller, enabled, submit) }
+            AnimatedVisibility(state.reply.isNotBlank(), enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = .72f),
+                exit = ExitTransition.None) {
+                SendReply(state.asking, enabled && state.canSubmit, submit)
+            }
         }
     }
 }

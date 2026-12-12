@@ -119,7 +119,14 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
         }
     }
     private fun acknowledgedReplies(state: PracticeState, original: PracticeState, request: PracticeRequest): Map<String, String> {
-        if (request.text == null || state.draft.replies[original.step] != request.text) return state.draft.replies
+        // Restart reuses question IDs. Retire old drafts only once the server accepts it.
+        if (request.action == "restart") return state.draft.replies.filter { (step, text) ->
+            original.draft.replies[step] != text
+        }
+        val acknowledged = request.text ?: original.reply.takeIf {
+            request.action.leavesPracticePoint && original.session?.version == request.expectedVersion
+        }
+        if (acknowledged == null || state.draft.replies[original.step] != acknowledged) return state.draft.replies
         return state.draft.replies - original.step
     }
     private suspend fun refreshAfterConflict(session: PracticeSession) {

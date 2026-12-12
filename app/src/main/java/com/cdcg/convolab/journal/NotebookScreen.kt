@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -103,18 +104,29 @@ private fun NotebookFeedback(state: NotebookState, controller: NotebookControlle
 }
 
 @Composable
-private fun NotebookHeader(enabled: Boolean, contents: () -> Unit, menu: NotebookMenu) {
+internal fun NotebookHeader(enabled: Boolean, contents: () -> Unit, menu: NotebookMenu, compactItems: Boolean = false) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = compactItems && maxWidth / LocalDensity.current.fontScale < 380.dp
+        NotebookNavigation(enabled, contents, menu, narrow)
+    }
+}
+
+@Composable
+private fun NotebookNavigation(enabled: Boolean, contents: () -> Unit, menu: NotebookMenu, narrow: Boolean) {
     val large = LocalDensity.current.fontScale >= 1.5f
     val navigationColor = Color.White.copy(alpha = if (enabled) 1f else .5f)
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 14.dp)) {
         if (large) Text("Journal", fontFamily = JournalBrand.Serif, fontSize = 18.sp, color = Color.White)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!large) NotebookHeaderBrand(navigationColor)
+            if (!large) NotebookHeaderBrand(navigationColor, narrow)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = contents, enabled = enabled, contentPadding = PaddingValues(4.dp)) {
+            TextButton(onClick = contents, enabled = enabled, contentPadding = PaddingValues(4.dp),
+                modifier = Modifier.semantics { if (narrow) contentDescription = "Contents" }) {
                 JournalIcon(JournalSymbol.Contents, color = navigationColor)
-                Spacer(Modifier.width(8.dp))
-                Text("Contents", fontFamily = JournalBrand.Serif, fontSize = 18.sp, color = navigationColor)
+                if (!narrow) {
+                    Spacer(Modifier.width(8.dp))
+                    Text("Contents", fontFamily = JournalBrand.Serif, fontSize = 18.sp, color = navigationColor)
+                }
             }
             menu()
         }
@@ -122,8 +134,8 @@ private fun NotebookHeader(enabled: Boolean, contents: () -> Unit, menu: Noteboo
 }
 
 @Composable
-private fun RowScope.NotebookHeaderBrand(navigationColor: Color) {
-    Text("CONVO-LAB", fontFamily = JournalBrand.Anton, fontSize = 30.sp, letterSpacing = (-.5).sp, color = JournalBrand.Yellow)
+private fun RowScope.NotebookHeaderBrand(navigationColor: Color, narrow: Boolean) {
+    Text("CONVO-LAB", fontFamily = JournalBrand.Anton, fontSize = if (narrow) 23.sp else 30.sp, letterSpacing = (-.5).sp, color = JournalBrand.Yellow)
     Box(Modifier.padding(horizontal = 3.dp).width(1.dp).height(32.dp).background(Color.White.copy(alpha = .4f)))
     Text("Journal", fontFamily = JournalBrand.Serif, fontSize = 18.sp, color = navigationColor)
 }

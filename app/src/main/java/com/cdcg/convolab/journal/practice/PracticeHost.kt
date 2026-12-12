@@ -2,16 +2,17 @@ package com.cdcg.convolab.journal.practice
 
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.cdcg.convolab.journal.NotebookMenu
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 val LocalPractice = compositionLocalOf<PracticeController?> { null }
 
 @Composable
-fun PracticeHost(controller: PracticeController?, content: @Composable () -> Unit) {
+fun PracticeHost(controller: PracticeController?, contents: () -> Unit = {}, menu: NotebookMenu = {}, content: @Composable () -> Unit) {
     val retained = rememberSaveableStateHolder()
     val state = controller?.state?.collectAsStateWithLifecycle()?.value
     CompositionLocalProvider(LocalPractice provides controller) {
-        if (controller != null && state?.inLesson == true) PracticeScreen(state, controller) else retained.SaveableStateProvider("journal") { content() }
+        if (controller != null && state?.inLesson == true) PracticeScreen(state, controller, contents, menu) else retained.SaveableStateProvider("journal") { content() }
     }
 }
 

@@ -8,7 +8,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import com.cdcg.convolab.journal.NotebookHeader
+import com.cdcg.convolab.journal.NotebookMenu
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -20,7 +28,7 @@ import com.cdcg.convolab.ui.JournalBrand
 import com.cdcg.convolab.ui.JournalBubbles
 
 @Composable
-fun PracticeScreen(state: PracticeState, controller: PracticeController) {
+fun PracticeScreen(state: PracticeState, controller: PracticeController, contents: () -> Unit = {}, menu: NotebookMenu = {}) {
     val input = remember { JournalInputHost() }
     val scroll = rememberScrollState()
     val delivery = remember(controller) { PracticeDelivery(scroll) }
@@ -28,48 +36,82 @@ fun PracticeScreen(state: PracticeState, controller: PracticeController) {
     LaunchedEffect(view.phase, view.preparing) {
         if (view.opensAtTop) scroll.scrollTo(0)
     }
-    BackHandler { input.finish(); controller.page(false) }
+    val closeInput = closePracticeInput(input)
+    val back = { closeInput(); controller.page(false) }
+    val navigate = rememberPracticeNavigation(view, controller, closeInput) { action ->
+        if (action == "ask") controller.asking(true)
+        else delivery.send(controller.state.value, controller, action)
+    }
+    BackHandler(onBack = back)
     FollowComposer(scroll, state.asking)
     LifecycleStartEffect(controller) {
         controller.resume()
         onStopOrDispose { delivery.clear(); input.finish(); controller.stop() }
     }
     CompositionLocalProvider(LocalInputHost provides input) {
-        Column(Modifier.fillMaxSize().background(PracticeColors.Paper).safeDrawingPadding().imePadding()) {
-            if (view.phase != "complete") PracticeHeader(state, controller, delivery, view.enabled)
-            val minimum = view.active?.minHeight(LocalDensity.current) ?: 0.dp
-            Column(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { delivery.viewportTop = it.positionInRoot().y }
-                .verticalScroll(scroll).heightIn(min = minimum).padding(horizontal = 18.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                Text(practiceTitle(view.phase), fontFamily = JournalBrand.Serif, fontSize = 34.sp, color = PracticeColors.Ink)
-                PracticeLessonContent(view, controller, delivery)
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFFF3F2E9)).navigationBarsPadding()
+            .background(JournalBrand.Green).safeDrawingPadding().imePadding()) {
+            val compact = maxHeight < 260.dp
+            Column(Modifier.fillMaxSize().background(PracticeColors.Paper)) {
+                if (!compact) Box(Modifier.background(JournalBrand.Green)) {
+                    NotebookHeader(true, { back(); contents() }, menu, compactItems = true)
+                }
+                if (view.phase != "complete") PracticeLessonHeader(view, scroll, back, navigate)
+                PracticeLog(view, controller, delivery, scroll)
+                if (view.preparing == null) PracticeDock(state, controller, delivery, view.active)
+                JournalInputDock(compact = true)
             }
-            if (view.preparing == null) PracticeDock(state, controller, delivery, view.active)
-            JournalInputDock(compact = true)
         }
     }
 }
 
-private fun practiceTitle(phase: String?) = when (phase) {
-    "complete" -> "Practice finished"
-    null, "topics" -> "Journal practice"
-    else -> "Exercises"
+@Composable
+private fun closePracticeInput(input: JournalInputHost): () -> Unit {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    return { input.finish(); keyboard?.hide(); focus.clearFocus() }
 }
 
 @Composable
-private fun PracticeHeader(state: PracticeState, controller: PracticeController, delivery: PracticeDelivery, enabled: Boolean) {
-    val input = LocalInputHost.current
-    val phase = state.session?.progress?.phase
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            TextButton(onClick = { input?.finish(); controller.page(false) }) { Text("← Back to Journal", fontSize = 14.sp) }
+private fun ColumnScope.PracticeLog(view: PracticePresentation, controller: PracticeController, delivery: PracticeDelivery, scroll: ScrollState) {
+    val minimum = view.active?.minHeight(LocalDensity.current) ?: 0.dp
+    Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { delivery.viewportTop = it.positionInRoot().y },
+        contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 696.dp).fillMaxWidth().testTag("practice-transcript")
+            .verticalScroll(scroll).heightIn(min = minimum).padding(horizontal = 18.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            PracticeTitle(view.phase)
+            PracticeLessonContent(view, controller, delivery)
         }
-        if (phase in listOf("explanation", "exercise", "feedback")) {
-            TextButton(onClick = { input?.finish(); controller.send("finish") }, enabled = enabled) { Text("Finish for now", fontSize = 14.sp) }
-            PracticeOptions(state, enabled, { input?.finish(); controller.asking(true) }) {
-                input?.finish()
-                delivery.send(controller.state.value, controller, it)
-            }
+        if (view.showJump) LatestMessage(scroll)
+    }
+}
+
+@Composable
+private fun PracticeTitle(phase: String?) {
+    val title = when (phase) {
+        "complete" -> "Practice finished"
+        null, "topics" -> "Journal practice"
+        else -> return
+    }
+    Text(title, fontFamily = JournalBrand.Serif, fontSize = 34.sp, color = PracticeColors.Ink)
+}
+
+private val PracticePresentation.showJump: Boolean
+    get() = active == null && preparing == null && phase in listOf("exercise", "feedback")
+
+@Composable
+private fun BoxScope.LatestMessage(scroll: ScrollState) {
+    val threshold = with(LocalDensity.current) { 70.dp.roundToPx() }
+    val show by remember(scroll, threshold) { derivedStateOf {
+        scroll.maxValue != Int.MAX_VALUE && scroll.maxValue - scroll.value >= threshold
+    } }
+    val scope = rememberCoroutineScope()
+    if (show) {
+        ElevatedButton(onClick = { scope.launch { scroll.animateScrollTo(scroll.maxValue) } },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+            colors = ButtonDefaults.elevatedButtonColors(containerColor = Color(0xFFFFFEF6), contentColor = Color(0xFF335E2C))) {
+            Text("↓ Latest message", fontSize = 14.sp)
         }
     }
 }
