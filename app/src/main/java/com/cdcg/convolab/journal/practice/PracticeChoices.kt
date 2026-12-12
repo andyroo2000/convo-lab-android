@@ -38,17 +38,21 @@ internal fun PracticeOptions(state: PracticeState, enabled: Boolean, ask: () -> 
 @Composable
 internal fun PracticeDock(state: PracticeState, controller: PracticeController, delivery: PracticeDelivery, active: PracticeExchange?) {
     val phase = state.session?.progress?.phase
+    // Keep the scroll viewport stable during the handoff to an empty composer.
+    val dock = Modifier.fillMaxWidth().heightIn(min = 79.dp)
     if (active != null) {
-        Spacer(Modifier.height(79.dp))
+        Spacer(dock)
         return
     }
     val send: (String) -> Unit = { delivery.send(controller.state.value, controller, it) }
     when {
-        state.showsComposer -> key(state.step) { PracticeComposer(state, controller, send) }
+        state.showsComposer -> Column(dock, verticalArrangement = Arrangement.Bottom) {
+            key(state.step) { PracticeComposer(state, controller, send) }
+        }
         phase == "feedback" || phase == "explanation" -> {
             val explanation = phase == "explanation"
             val enabled = !state.busy && state.session?.error == null
-            FlowRow(Modifier.fillMaxWidth().heightIn(min = 79.dp).padding(horizontal = 8.dp, vertical = 14.dp),
+            FlowRow(dock.padding(horizontal = 8.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.Center) {
                 PracticeChoice(if (explanation) "I understand" else "Let’s move on", enabled) {
