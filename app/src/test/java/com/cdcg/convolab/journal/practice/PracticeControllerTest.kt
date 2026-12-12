@@ -119,6 +119,59 @@ class PracticeControllerTest {
         assertEquals(0, gateway.retries)
     }
 
+    @Test fun openingAnAlreadyWarmedEntryFetchesCurrentProgressWithoutPreparingTwice() = runTest {
+        val gateway = PracticeFakeGateway()
+        val controller = PracticeController(gateway, PracticeMemory(), backgroundScope, StandardTestDispatcher(testScheduler))
+        controller.warmTopics(gateway.source)
+        runCurrent()
+        controller.open(gateway.source)?.join()
+        assertEquals(1, gateway.prepares)
+        assertEquals(1, gateway.reads)
+        assertTrue(controller.state.value.inLesson)
+    }
+
+    @Test fun onlyAdvancingToAnotherSelectedPointShowsLessonPreparation() {
+        val gateway = PracticeFakeGateway()
+        val request = PracticeRequest("next", 1, "next")
+        fun advancing(ids: List<String>): PracticeState {
+            val progress = PracticeProgress("feedback", emptyList(), true, null, emptyList(), topicIds = ids)
+            val session = PracticeSession("practice", gateway.source, 0, 1, false, null, null, progress)
+            return PracticeState(session = session, sending = true, draft = PracticeDraft(pending = request))
+        }
+        assertNull(advancing(listOf("second")).preparation())
+        assertEquals(Preparation.Lesson, advancing(listOf("first", "second")).preparation())
+    }
+
+    @Test fun leavingDuringSelectionDoesNotReopenWhenTheServerResponds() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val gateway = PracticeFakeGateway().apply { submitGate = gate }
+        val controller = PracticeController(gateway, PracticeMemory(), backgroundScope, StandardTestDispatcher(testScheduler))
+        controller.open(gateway.source)?.join()
+        controller.select("second")
+        controller.send("select")
+        runCurrent()
+        assertEquals(Preparation.Lesson, controller.state.value.preparation())
+        controller.page(false)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("second"), gateway.requests.single().topicIds)
+        assertFalse(controller.state.value.inLesson)
+    }
+
+    @Test fun retryRestoresTheSelectionWithoutASpinnerHidingTheError() = runTest {
+        val gateway = PracticeFakeGateway()
+        val memory = PracticeMemory()
+        val request = PracticeRequest("same-id", 1, "select", topicIds = listOf("second"))
+        memory.write(gateway.source, PracticeDraft(pending = request))
+        val controller = PracticeController(gateway, memory, backgroundScope, StandardTestDispatcher(testScheduler))
+        controller.open(gateway.source)?.join()
+        assertEquals(setOf("second"), controller.state.value.selected)
+        assertNull(controller.state.value.preparation())
+        assertNotNull(controller.state.value.statusError)
+        controller.retry()?.join()
+        assertEquals(request, gateway.requests.single())
+    }
+
     @Test fun leavingPracticeSavesWithoutWaitingForTheTypingDelay() = runTest {
         val gateway = PracticeFakeGateway()
         val memory = PracticeMemory()
@@ -150,6 +203,8 @@ private class PracticeFakeGateway : PracticeGateway {
     var fail = false
     var failGet = false
     var retries = 0
+    var reads = 0
+    var submitGate: CompletableDeferred<Unit>? = null
     var prepares = 0
     var prepareGate: CompletableDeferred<Unit>? = null
     override suspend fun prepare(source: PracticeSource): PracticeSession {
@@ -159,6 +214,7 @@ private class PracticeFakeGateway : PracticeGateway {
         return session
     }
     override suspend fun get(id: String): PracticeSession {
+        reads++
         if (failGet) throw IOException("Read failed")
         return session
     }
@@ -166,6 +222,7 @@ private class PracticeFakeGateway : PracticeGateway {
     override suspend fun portraits(session: PracticeSession) = PracticePortraits()
     override suspend fun send(id: String, request: PracticeRequest): PracticeSession {
         requests += request
+        submitGate?.await()
         if (fail) throw IOException("Response lost")
         session = session.copy(version = session.version + 1,
             progress = session.progress.copy(turns = session.progress.turns + question.copy(id = "clarify", kind = "message")))

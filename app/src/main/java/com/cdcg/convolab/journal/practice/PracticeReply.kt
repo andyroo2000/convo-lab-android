@@ -41,13 +41,18 @@ internal fun LiveTutorReply(
     if (!visible) return
     val transition = updateTransition(if (ready) reply else null, label = "Tutor response")
     val padding = with(LocalDensity.current) { 86.dp.roundToPx() }
-    Row(Modifier.fillMaxWidth().onGloballyPositioned { exchange.locate(it, viewportTop, padding) }
-        .graphicsLayer { alpha = entrance.value; translationY = (1f - entrance.value) * 12.dp.toPx() },
-        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        PracticePortrait(state.portraits, false)
-        Box(Modifier.weight(1f)) { TutorResponse(transition, state.busy) }
+    PracticeBubbleRow(state.portraits, false, Modifier.onGloballyPositioned { exchange.locate(it, viewportTop, padding) }
+        .graphicsLayer { alpha = entrance.value; translationY = (1f - entrance.value) * 12.dp.toPx() }) {
+        TutorResponse(transition) { row -> TutorReplyText(row, state.busy) }
     }
     if (ready && !state.busy) CompleteReply(transition, exchange)
+}
+
+@Composable
+private fun TutorReplyText(row: PracticeRow, busy: Boolean) {
+    val pending = remember { row.noteOnly && busy }
+    TranscriptText(row)
+    if (pending) TypingDots()
 }
 
 @Composable
@@ -72,7 +77,7 @@ private fun rememberReplyTiming(entrance: Animatable<Float, AnimationVector1D>, 
 }
 
 @Composable
-private fun TutorResponse(transition: Transition<PracticeRow?>, busy: Boolean) {
+internal fun <T : Any> TutorResponse(transition: Transition<T?>, content: @Composable (T) -> Unit) {
     transition.AnimatedContent(
         modifier = Modifier.speechBubble(learner = false).drawWithCache {
             // Fade the last few pixels of text as the lower edge expands past it.
@@ -88,13 +93,9 @@ private fun TutorResponse(transition: Transition<PracticeRow?>, busy: Boolean) {
         }
     ) { row ->
         val outgoing = row != transition.targetState
-        val content = if (outgoing) Modifier.clearAndSetSemantics { } else Modifier
+        val modifier = if (outgoing) Modifier.clearAndSetSemantics { } else Modifier
         if (row == null) TypingDots()
-        else Column(content.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            val pending = remember { row.noteOnly && busy }
-            TranscriptText(row)
-            if (pending) TypingDots()
-        }
+        else Column(modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { content(row) }
     }
 }
 

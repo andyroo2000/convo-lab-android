@@ -34,17 +34,29 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
     }
 
     fun open(source: PracticeSource) = action {
-        val inflight = warmup?.takeIf { it.first == source && it.second.isActive }?.second
-        if (state.value.source != source) {
-            polling?.cancel()
-            saving?.cancel()
-            check(saveDraft()) { "Your reply could not be saved. Keep this screen open." }
-            val portraits = state.value.portraits
-            val draft = withContext(io) { storage.read(source) }
-            mutableState.value = PracticeState(source = source, draft = draft, sending = true, portraits = portraits)
+        val prepared = warmup?.takeIf { it.first == source }?.second
+        val joining = prepared?.isActive == true
+        if (state.value.source != source) switchEntry(source)
+        page(true)
+        warmup = null
+        val cached = prepared?.await()
+        val known = cached ?: state.value.session
+        val session = when {
+            joining && cached != null -> cached
+            known != null -> api.get(known.id)
+            else -> api.prepare(source)
         }
-        accept(inflight?.await() ?: api.prepare(source))
+        accept(session)
         loadPortraits()
+    }
+    private suspend fun switchEntry(source: PracticeSource) {
+        polling?.cancel()
+        saving?.cancel()
+        check(saveDraft()) { "Your reply could not be saved. Keep this screen open." }
+        val draft = withContext(io) { storage.read(source) }
+        mutableState.value = PracticeState(source = source, draft = draft, sending = true,
+            selected = draft.pending?.topicIds.orEmpty().toSet(), asking = draft.pending?.action == "message",
+            portraits = PracticePortraits(tutor = state.value.portraits.tutor))
     }
     fun select(id: String) { mutableState.update { it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id) } }
     fun asking(value: Boolean) { mutableState.update { it.copy(asking = value) } }
@@ -90,7 +102,7 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
         try {
             val result = api.send(session.id, input)
             mutableState.update { it.copy(draft = it.draft.copy(pending = null, replies = acknowledgedReplies(it, current, input)),
-                asking = false, inLesson = it.inLesson || input.action == "select") }
+                asking = false, selected = if (input.action == "restart") emptySet() else it.selected) }
             accept(result)
             saveDraft()
         } catch (failure: ApiFailure) {
@@ -112,7 +124,7 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
     }
     private fun accept(value: PracticeSession) {
         mutableState.update { if (value.version < (it.session?.version ?: 0)) it else it.copy(session = value) }
-        if (value.busy) startPolling()
+        if (value.busy && state.value.inLesson) startPolling()
     }
     private fun startPolling() {
         if (polling?.isActive == true) return
@@ -127,9 +139,12 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
             catch (failure: Exception) { mutableState.update { it.copy(error = failure.userMessage()) } }
         }
     }
-    private suspend fun loadPortraits() {
-        val session = state.value.session ?: return
-        try { val portraits = api.portraits(session); mutableState.update { it.copy(portraits = portraits) } }
+    private fun loadPortraits() = scope.launch {
+        val session = state.value.session ?: return@launch
+        try {
+            val portraits = api.portraits(session)
+            mutableState.update { if (it.session?.id == session.id) it.copy(portraits = portraits) else it }
+        }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { /* A missing portrait does not discard a saved lesson. */ }
     }

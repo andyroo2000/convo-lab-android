@@ -20,7 +20,7 @@ fun PracticeButton(label: String, enabled: Boolean = true, secondary: Boolean = 
 fun PracticeExamples(blocks: List<PracticeBlock>) {
     blocks.forEach { block ->
         Surface(color = Color.White, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, PracticeColors.BlueBorder)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PracticeText((if (block.speaker.isBlank()) "" else block.speaker + "： ") + block.text)
                 if (block.translation.isNotBlank()) PracticeText(block.translation)
             }
@@ -30,14 +30,14 @@ fun PracticeExamples(blocks: List<PracticeBlock>) {
 
 @Composable
 fun PracticeStatus(state: PracticeState, controller: PracticeController) {
-    if (state.sending || state.session?.busy == true) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text(if (state.session?.pendingText == null) "Your tutor is preparing your practice…" else "Your tutor is reading your reply…")
-    }
     val error = state.statusError
     if (error != null) {
         Text(error, color = MaterialTheme.colorScheme.error)
         PracticeButton("Retry", enabled = !state.sending, secondary = true) { controller.retry() }
-        TextButton(onClick = { controller.refresh() }, enabled = !state.sending) { Text("Reload practice") }
+        if (state.session != null) TextButton(onClick = { controller.refresh() }, enabled = !state.sending) { Text("Reload practice") }
+        return
     }
+    if (!state.busy || state.draft.pending?.action in listOf("finish", "next")) return
+    LinearProgressIndicator(Modifier.fillMaxWidth())
+    Text(if (state.session?.pendingText == null) "Your tutor is preparing your practice…" else "Your tutor is reading your reply…")
 }

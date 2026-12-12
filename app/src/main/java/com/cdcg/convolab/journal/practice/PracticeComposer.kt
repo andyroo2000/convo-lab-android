@@ -83,7 +83,7 @@ private fun PracticeField(state: PracticeState, controller: PracticeController, 
 
 @Composable
 private fun DismissMessage(enabled: Boolean, onDismiss: () -> Unit) {
-    IconButton(onClick = onDismiss, enabled = enabled, modifier = Modifier.semantics { contentDescription = "Back to choices" }) {
+    IconButton(onClick = onDismiss, enabled = enabled, modifier = Modifier.semantics { contentDescription = "Cancel message" }) {
         Canvas(Modifier.size(22.dp)) {
             val side = size.width
             drawLine(SendGreen, Offset(side * .2f, side * .2f), Offset(side * .8f, side * .8f), 2.dp.toPx(), StrokeCap.Round)

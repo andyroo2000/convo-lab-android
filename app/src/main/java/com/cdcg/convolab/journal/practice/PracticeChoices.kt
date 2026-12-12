@@ -15,9 +15,8 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun PracticeOptions(state: PracticeState, enabled: Boolean, ask: () -> Unit, send: (String) -> Unit) {
     val progress = state.session?.progress ?: return
-    val exercise = progress.phase == "exercise"
     if (state.asking) return
-    if (!exercise && progress.phase != "feedback") return
+    if (progress.phase !in listOf("explanation", "exercise", "feedback")) return
     var open by remember(progress.phase) { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, enabled = enabled,
@@ -25,19 +24,17 @@ internal fun PracticeOptions(state: PracticeState, enabled: Boolean, ask: () -> 
             Text("•••", color = PracticeColors.Accent)
         }
         DropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
-            if (exercise) {
-                DropdownMenuItem(text = { Text("Ask your tutor") }, onClick = { open = false; ask() })
-                if (progress.turns.any { it.isReceipt }) {
-                    DropdownMenuItem(text = { Text("Skip to next point") }, onClick = { open = false; send("next") })
-                }
-            } else DropdownMenuItem(text = { Text("Another example, please") }, onClick = { open = false; send("another") })
+            DropdownMenuItem(text = { Text("Ask your tutor") }, onClick = { open = false; ask() })
+            if (progress.canSkip) {
+                DropdownMenuItem(text = { Text("Skip to next point") }, onClick = { open = false; send("next") })
+            }
         }
     }
 }
 
 @Composable
 internal fun PracticeDock(state: PracticeState, controller: PracticeController, delivery: PracticeDelivery, active: PracticeExchange?) {
-    val phase = state.session?.progress?.phase
+    val progress = state.session?.progress
     // Keep the scroll viewport stable during the handoff to an empty composer.
     val dock = Modifier.fillMaxWidth().heightIn(min = 79.dp)
     if (active != null) {
@@ -49,24 +46,23 @@ internal fun PracticeDock(state: PracticeState, controller: PracticeController, 
         state.showsComposer -> Column(dock, verticalArrangement = Arrangement.Bottom) {
             key(state.step) { PracticeComposer(state, controller, send) }
         }
-        phase == "feedback" || phase == "explanation" -> {
-            val explanation = phase == "explanation"
-            val enabled = !state.busy && state.session?.error == null
+        progress?.phase == "feedback" && !state.busy && state.statusError == null -> {
             FlowRow(dock.padding(horizontal = 8.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.Center) {
-                PracticeChoice(if (explanation) "I understand" else "Let’s move on", enabled) {
-                    send(if (explanation) "ready" else "next")
-                }
-                PracticeChoice("Say something else", enabled) { controller.asking(true) }
+                PracticeChoice("Keep practicing") { send("another") }
+                PracticeChoice(if (progress.hasNextPoint) "Next point" else "Finish practice") { send("next") }
             }
         }
     }
 }
 
+internal val PracticeProgress.canSkip: Boolean
+    get() = phase == "exercise" && hasNextPoint && turns.any { it.isReceipt }
+
 @Composable
-private fun PracticeChoice(text: String, enabled: Boolean, choose: () -> Unit) {
-    OutlinedButton(onClick = choose, enabled = enabled, border = BorderStroke(1.dp, Color(0xFF7B9D6B)),
+private fun PracticeChoice(text: String, choose: () -> Unit) {
+    OutlinedButton(onClick = choose, border = BorderStroke(1.dp, Color(0xFF7B9D6B)),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF39582D), containerColor = Color(0xFFFFFEF9))) {
         Text(text, fontSize = 14.sp)

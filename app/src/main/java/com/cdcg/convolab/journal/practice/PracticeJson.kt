@@ -10,7 +10,8 @@ object PracticeJson {
     fun session(json: JSONObject): PracticeSession {
         val state = json.getJSONObject("state")
         val progress = PracticeProgress(state.getString("phase"), state.getJSONArray("topics").objects(::topic), state.getBoolean("topicsReady"),
-            state.optJSONObject("lesson")?.let(::lesson), state.getJSONArray("turns").objects(::turn), state.getInt("topicIndex"))
+            state.optJSONObject("lesson")?.let(::lesson), state.getJSONArray("turns").objects(::turn), state.getInt("topicIndex"),
+            state.topicIds().orEmpty())
         return PracticeSession(JournalIds.normalize(json.getString("id")), PracticeSource(JournalId(json.getString("entryId")), JournalId(json.getString("analysisId"))),
             json.getInt("replyRevision"), json.getInt("version"), json.getBoolean("busy"), json.nullableString("error"), json.nullableString("pendingText"), progress)
     }
@@ -29,6 +30,7 @@ object PracticeJson {
     fun request(value: PracticeRequest): JSONObject = JSONObject().put("requestId", value.requestId).put("expectedVersion", value.expectedVersion)
         .put("action", value.action).apply { value.text?.let { put("text", it) }; value.topicIds?.let { put("topicIds", JSONArray(it)) } }
     fun request(json: JSONObject) = PracticeRequest(json.getString("requestId"), json.getInt("expectedVersion"), json.getString("action"),
-        json.nullableString("text"), json.optJSONArray("topicIds")?.let { values -> (0 until values.length()).map(values::getString) })
+        json.nullableString("text"), json.topicIds())
+    private fun JSONObject.topicIds() = optJSONArray("topicIds")?.let { values -> (0 until values.length()).map(values::getString) }
     private fun <T> JSONArray.objects(read: (JSONObject) -> T): List<T> = (0 until length()).map { read(getJSONObject(it)) }
 }

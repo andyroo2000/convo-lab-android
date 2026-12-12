@@ -36,9 +36,9 @@ class PracticeUiTest {
     @Test fun feedbackCanOpenAndCancelASeparateGrowingMessage() {
         val api = PracticeUiGateway()
         val controller = mount(api)
-        compose.onNodeWithText("Say something else").performClick()
+        askTutor()
         val message = compose.onNodeWithContentDescription("Message your tutor")
-        compose.onNodeWithText("Let’s move on").assertDoesNotExist()
+        compose.onNodeWithText("Keep practicing").assertDoesNotExist()
         compose.onNodeWithContentDescription("Send message").assertDoesNotExist()
         message.performTextInput("一行")
         val initialHeight = message.fetchSemanticsNode().boundsInRoot.height
@@ -47,16 +47,16 @@ class PracticeUiTest {
         assertTrue(message.fetchSemanticsNode().boundsInRoot.height > initialHeight)
         compose.onNodeWithContentDescription("Send message").assertIsDisplayed()
         frame(300, "message")
-        val close = compose.onNodeWithContentDescription("Back to choices")
+        val close = compose.onNodeWithContentDescription("Cancel message")
         close.performClick()
         message.assertDoesNotExist()
-        compose.onNodeWithText("Say something else").performClick()
+        askTutor()
         message.assertTextContains("一行\n二行\n三行")
         close.performClick()
         compose.onNodeWithText("Another example, please").assertDoesNotExist()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         assertTrue(device.takeScreenshot(TestOutput.file("journal-practice-feedback.png")))
-        compose.onNodeWithText("Let’s move on").performClick()
+        compose.onNodeWithText("Finish practice").performClick()
         compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
         compose.onNodeWithText("Practice again").performScrollTo().assertIsDisplayed()
     }
@@ -76,12 +76,13 @@ class PracticeUiTest {
         val note = compose.onNodeWithText("That’s right, かった marks the past tense here.").getUnclippedBoundsInRoot()
         val cue = compose.onNodeWithText("Now try this one.").getUnclippedBoundsInRoot()
         val next = compose.onNodeWithText("Describe yesterday’s dinner.").getUnclippedBoundsInRoot()
-        assertTrue(reaction.left < note.left)
+        val answer = compose.onNodeWithText("おもしろかったです").getUnclippedBoundsInRoot()
+        assertTrue(reaction.left < answer.left && reaction.right < answer.right)
         assertTrue(reaction.bottom <= note.top && note.bottom <= cue.top && cue.bottom <= next.top)
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         assertTrue(device.takeScreenshot(TestOutput.file("journal-practice-reaction.png")))
         compose.onNodeWithText("Another example, please").assertDoesNotExist()
-        compose.onNodeWithText("Let’s move on").assertDoesNotExist()
+        compose.onNodeWithText("Keep practicing").assertDoesNotExist()
         compose.onNodeWithContentDescription("Your answer").assertIsDisplayed()
         compose.onNodeWithContentDescription("Practice options").performClick()
         compose.onNodeWithText("Skip to next point").performClick()
@@ -153,21 +154,29 @@ class PracticeUiTest {
         compose.onNodeWithText("Skip to next point").assertDoesNotExist()
         compose.onNodeWithText("Ask your tutor").performClick()
         compose.onNodeWithContentDescription("Message your tutor").performTextInput("教えてください")
-        compose.onNodeWithContentDescription("Back to choices").performClick()
+        compose.onNodeWithContentDescription("Cancel message").performClick()
         compose.onNodeWithContentDescription("Your answer").assertTextContains("途中の答え")
     }
 
-    @Test fun feedbackKeepsAnotherExampleInTheOptionsMenu() {
-        mount(PracticeUiGateway())
-        compose.onNodeWithText("Let’s move on").assertIsDisplayed()
-        compose.onNodeWithText("Say something else").assertIsDisplayed()
+    private fun askTutor() {
         compose.onNodeWithContentDescription("Practice options").performClick()
-        compose.onNodeWithText("Another example, please").assertIsDisplayed()
-        compose.onNodeWithText("Skip to next point").assertDoesNotExist()
+        compose.onNodeWithText("Ask your tutor").performClick()
+    }
+
+    @Test fun feedbackOffersOnlyContinuationAndTheNextPointWhenOneRemains() {
+        val api = PracticeUiGateway(multiple = true)
+        mount(api)
+        compose.onNodeWithText("Next point").assertIsDisplayed()
+        compose.onNodeWithText("Say something else").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Your answer").assertDoesNotExist()
+        compose.onNodeWithText("Keep practicing").assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { api.sent == "another" }
     }
 
     @Test fun receivedNotesAppearOnlyOnAnnotatedReceipts() {
         val session = receivedSession()
+        assertEquals(listOf("second"), session.progress.topicIds)
+        assertFalse(session.progress.canSkip)
         compose.setContent { ConvoLabTheme {
             Column(Modifier.width(300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 PracticeTranscript(PracticeState(portraits = fixturePortraits), session)
@@ -197,7 +206,7 @@ class PracticeUiTest {
             {
               "id":"${JournalIds.newId()}", "entryId":"${JournalIds.newId()}", "analysisId":"${JournalIds.newId()}",
               "replyRevision":0, "version":2, "busy":false,
-              "state":{"phase":"exercise", "topics":[], "topicsReady":true, "topicIndex":0, "turns":[
+              "state":{"phase":"exercise", "topics":[], "topicsReady":true, "topicIndex":0, "topicIds":["second"], "turns":[
                 {"id":"a1","role":"learner","kind":"answer","text":"はい","blocks":[],"segments":[]},
                 {"id":"c1","role":"tutor","kind":"correct","text":"正解！","blocks":[],"segments":[]},
                 {"id":"a2","role":"learner","kind":"answer","text":"そうです","blocks":[],"segments":[]},
@@ -210,7 +219,7 @@ class PracticeUiTest {
         return PracticeJson.session(payload)
     }
 
-    @Test fun correctionInvitationWarmsBeforeTapAndRemainsClosed() {
+    @Test fun correctionInvitationWarmsSilentlyThenOpensDirectly() {
         val api = PracticeUiGateway()
         val controller = makeController(api)
         compose.setContent {
@@ -219,8 +228,10 @@ class PracticeUiTest {
         compose.waitUntil(5000) { api.prepared }
         compose.onNodeWithText("Choose practice topics").assertIsDisplayed().performClick()
         compose.waitUntil(5000) { controller.state.value.session != null }
-        compose.onNodeWithText("Open practice").assertIsDisplayed()
-        compose.onNodeWithText("Exercises").assertDoesNotExist()
+        compose.onNodeWithText("Open practice").assertDoesNotExist()
+        compose.onNodeWithText("Exercises").assertExists()
+        compose.onNodeWithText("Finish practice").assertIsDisplayed()
+        compose.onNodeWithText("Keep practicing").assertIsDisplayed()
     }
 
     private fun makeController(api: PracticeUiGateway): PracticeController {
@@ -249,14 +260,16 @@ private val fixturePortraits = PracticePortraits(
     NarrationVoice("1", "Narrator", "male-02-v2")
 )
 
-private class PracticeUiGateway(startInExercise: Boolean = false) : PracticeGateway {
+private class PracticeUiGateway(startInExercise: Boolean = false, multiple: Boolean = startInExercise) : PracticeGateway {
     val source = PracticeSource(JournalId(JournalIds.newId()), JournalId(JournalIds.newId()))
     private val turns = listOf(
         PracticeTurn("question", "tutor", "question", "Tell your friend that the movie was interesting.", listOf(PracticeBlock("A", "映画[えいが]はどうでしたか。", "How was the movie?")), emptyList()),
         PracticeTurn("answer", "learner", "answer", "おもしろいでした", emptyList(), listOf(PracticeSegment("おもしろ", "おもしろ", "plain"), PracticeSegment("いでした", "いでした", "correction"))),
         PracticeTurn("feedback", "tutor", "feedback", "Use おもしろかったです to describe how the movie was.", listOf(PracticeBlock("", "映画[えいが]はおもしろかったです。", "The movie was interesting.")), emptyList()))
-    private var session = PracticeSession("practice", source, 0, 1, false, null, null, PracticeProgress(if (startInExercise) "exercise" else "feedback", emptyList(), true, null, if (startInExercise) turns.take(1) else turns))
+    private var session = PracticeSession("practice", source, 0, 1, false, null, null, PracticeProgress(if (startInExercise) "exercise" else "feedback", emptyList(), true, null, if (startInExercise) turns.take(1) else turns,
+        topicIds = if (multiple) listOf("one", "two") else listOf("two")))
     @Volatile var prepared = false
+    @Volatile var sent: String? = null
     override suspend fun prepare(source: PracticeSource): PracticeSession {
         prepared = true
         return session
@@ -265,6 +278,7 @@ private class PracticeUiGateway(startInExercise: Boolean = false) : PracticeGate
     override suspend fun retry(id: String) = session
     override suspend fun portraits(session: PracticeSession) = fixturePortraits
     override suspend fun send(id: String, request: PracticeRequest): PracticeSession {
+        sent = request.action
         val progress = if (request.action == "answer") {
             session.progress.copy(turns = session.progress.turns + listOf(
                 PracticeTurn("answer", "learner", "answer", requireNotNull(request.text), emptyList(), emptyList()),
