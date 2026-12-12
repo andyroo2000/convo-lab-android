@@ -169,7 +169,10 @@ class ConversationUiTest {
     private fun current() = requireNotNull(conversation.session.value)
     private fun composer() = requireNotNull(current().state.value.composer).controller
     private fun write(reply: ReplyController, text: String) {
-        val field = compose.onNodeWithTag("conversation-answer-${reply.state.value.record.id}")
+        val tag = "conversation-answer-${reply.state.value.record.id}"
+        // The controller can publish a composer one frame before the field is mounted.
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        val field = compose.onNodeWithTag(tag)
         field.performScrollTo()
         device.waitForIdle()
         compose.waitForIdle()

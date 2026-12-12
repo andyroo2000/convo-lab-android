@@ -1,7 +1,17 @@
 package com.cdcg.convolab.journal.practice
 
+import android.animation.ValueAnimator
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.key.Key
+import com.cdcg.convolab.journal.audio.NarrationVoice
+import com.cdcg.convolab.journal.conversation.Tutor
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -26,49 +36,160 @@ class PracticeUiTest {
     @Test fun feedbackCanOpenAndCancelASeparateGrowingMessage() {
         val api = PracticeUiGateway()
         val controller = mount(api)
-        compose.onNodeWithText("Say something else").performScrollTo().performClick()
-        val message = compose.onNodeWithContentDescription("Your message")
-        message.performScrollTo().performTextInput("一行")
+        compose.onNodeWithText("Say something else").performClick()
+        val message = compose.onNodeWithContentDescription("Message your tutor")
+        compose.onNodeWithText("Let’s move on").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Send message").assertDoesNotExist()
+        message.performTextInput("一行")
         val initialHeight = message.fetchSemanticsNode().boundsInRoot.height
         message.performTextReplacement("一行\n二行\n三行")
         compose.waitForIdle()
         assertTrue(message.fetchSemanticsNode().boundsInRoot.height > initialHeight)
-        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
-        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Send message").assertIsDisplayed()
+        frame(300, "message")
+        val close = compose.onNodeWithContentDescription("Back to choices")
+        close.performClick()
         message.assertDoesNotExist()
-        compose.onNodeWithText("Another example, please").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Say something else").performClick()
+        message.assertTextContains("一行\n二行\n三行")
+        close.performClick()
+        compose.onNodeWithText("Another example, please").assertDoesNotExist()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         assertTrue(device.takeScreenshot(TestOutput.file("journal-practice-feedback.png")))
-        compose.onNodeWithText("Let’s move on").performScrollTo().performClick()
+        compose.onNodeWithText("Let’s move on").performClick()
         compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
         compose.onNodeWithText("Practice again").performScrollTo().assertIsDisplayed()
     }
     @Test fun reviewedAnswerShowsNextQuestionAndKeepsMoveOnAvailable() {
         val api = PracticeUiGateway(startInExercise = true)
         val controller = mount(api)
-        compose.onNodeWithContentDescription("Your answer").performScrollTo().performTextInput("おもしろかったです")
+        compose.onNodeWithContentDescription("Send answer").assertDoesNotExist()
+        compose.onNodeWithText("Say something else").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Your answer").performTextInput("おもしろかったです")
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
-        compose.onNodeWithText("Submit answer").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Send answer").performClick()
         compose.waitUntil(5000) { controller.state.value.session?.version == 2 }
         compose.onNodeWithText("Describe yesterday’s dinner.").assertExists()
-        compose.onNodeWithText("いいですね！").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Correct").assertIsDisplayed()
+        compose.onNodeWithText("いいですね！").assertDoesNotExist()
         compose.onNodeWithText("正解！").assertDoesNotExist()
-        compose.onNodeWithText("かった marks the past tense here.").assertIsDisplayed()
+        val reaction = compose.onNodeWithContentDescription("Correct").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val note = compose.onNodeWithText("That’s right, かった marks the past tense here.").getUnclippedBoundsInRoot()
+        val cue = compose.onNodeWithText("Now try this one.").getUnclippedBoundsInRoot()
+        val next = compose.onNodeWithText("Describe yesterday’s dinner.").getUnclippedBoundsInRoot()
+        assertTrue(reaction.left < note.left)
+        assertTrue(reaction.bottom <= note.top && note.bottom <= cue.top && cue.bottom <= next.top)
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         assertTrue(device.takeScreenshot(TestOutput.file("journal-practice-reaction.png")))
         compose.onNodeWithText("Another example, please").assertDoesNotExist()
-        compose.onNodeWithText("Let’s move on").performScrollTo().performClick()
+        compose.onNodeWithText("Let’s move on").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Your answer").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Practice options").performClick()
+        compose.onNodeWithText("Skip to next point").performClick()
         compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
+    }
+
+    @Test fun answerMotionKeepsTheNextPromptAndActionsHiddenUntilExpansion() {
+        val controller = mount(PracticeUiGateway(startInExercise = true))
+        compose.runOnIdle { controller.edit("おもしろかったです") }
+        val submit = compose.onNodeWithContentDescription("Send answer").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            submit.performClick()
+            compose.waitUntil(5000) { controller.state.value.session?.version == 2 }
+            frame(160, "outgoing")
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                compose.onNodeWithContentDescription("Correct").assertDoesNotExist()
+                frame(368, "pop")
+            }
+            val reaction = compose.onNodeWithContentDescription("Correct").assertIsDisplayed()
+            if (ValueAnimator.areAnimatorsEnabled()) assertReplyFrames(reaction)
+            compose.onNodeWithTag("practice-typing").assertDoesNotExist()
+            compose.onNodeWithText("Describe yesterday’s dinner.").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Your answer").assertExists()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    private fun assertReplyFrames(reaction: SemanticsNodeInteraction) {
+        frame(656, "dots")
+        compose.onNodeWithTag("practice-typing").assertIsDisplayed()
+        compose.onNodeWithText("Describe yesterday’s dinner.").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Your answer").assertDoesNotExist()
+        val before = reaction.getUnclippedBoundsInRoot().top
+        frame(864, "expand")
+        frame(192, "crossfade")
+        frame(448, "ready")
+        assertTrue(reaction.getUnclippedBoundsInRoot().top <= before)
+    }
+
+    private fun frame(elapsed: Long, name: String) {
+        compose.mainClock.advanceTimeBy(elapsed)
+        compose.waitForIdle()
+        val frame = compose.onRoot().captureToImage().asAndroidBitmap()
+        TestOutput.file("practice-motion-$name.png").outputStream().use {
+            assertTrue(frame.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+
+    @Test fun hardwareEnterSendsAndShiftEnterAddsANewLine() {
+        val controller = mount(PracticeUiGateway(startInExercise = true))
+        val field = compose.onNodeWithContentDescription("Your answer")
+        field.performTextInput("一行")
+        field.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Enter) } }
+        compose.waitForIdle()
+        assertEquals("一行\n", controller.state.value.reply)
+        field.performTextInput("二行")
+        field.performKeyInput { pressKey(Key.Enter) }
+        compose.waitUntil(5000) { controller.state.value.session?.version == 2 }
+        assertEquals("一行\n二行", controller.state.value.session?.progress?.turns?.get(1)?.text)
+    }
+
+    @Test fun askingDuringAnExercisePreservesTheUnsentAnswer() {
+        val controller = mount(PracticeUiGateway(startInExercise = true))
+        compose.runOnIdle { controller.edit("途中の答え") }
+        compose.onNodeWithContentDescription("Practice options").performClick()
+        compose.onNodeWithText("Skip to next point").assertDoesNotExist()
+        compose.onNodeWithText("Ask your tutor").performClick()
+        compose.onNodeWithContentDescription("Message your tutor").performTextInput("教えてください")
+        compose.onNodeWithContentDescription("Back to choices").performClick()
+        compose.onNodeWithContentDescription("Your answer").assertTextContains("途中の答え")
+    }
+
+    @Test fun feedbackKeepsAnotherExampleInTheOptionsMenu() {
+        mount(PracticeUiGateway())
+        compose.onNodeWithText("Let’s move on").assertIsDisplayed()
+        compose.onNodeWithText("Say something else").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Practice options").performClick()
+        compose.onNodeWithText("Another example, please").assertIsDisplayed()
+        compose.onNodeWithText("Skip to next point").assertDoesNotExist()
     }
 
     @Test fun receivedNotesAppearOnlyOnAnnotatedReceipts() {
         val session = receivedSession()
-        compose.setContent { ConvoLabTheme { Column { PracticeTranscript(PracticeState(), session) } } }
-        compose.onAllNodesWithText("いいですね！").assertCountEquals(3)
-        compose.onAllNodesWithText("に marks the destination.").assertCountEquals(1)
+        compose.setContent { ConvoLabTheme {
+            Column(Modifier.width(300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                PracticeTranscript(PracticeState(portraits = fixturePortraits), session)
+            }
+        } }
+        compose.onNodeWithTag("practice-typing").assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("Correct").assertCountEquals(3)
+        compose.onAllNodesWithText("That’s right, に marks the destination.").assertCountEquals(1)
+        compose.onNodeWithText("Now try this one.").assertDoesNotExist()
         compose.onNodeWithText("正解！").assertDoesNotExist()
         compose.onNodeWithText("null").assertDoesNotExist()
+    }
+
+    @Test fun lastReviewedNoteIsVisibleAtCompletionWithoutAnotherPrompt() {
+        val received = receivedSession()
+        val completed = received.copy(progress = received.progress.copy(phase = "complete"))
+        val controller = makeController(PracticeUiGateway())
+        compose.setContent { ConvoLabTheme { PracticeScreen(PracticeState(session = completed, portraits = fixturePortraits), controller) } }
+        compose.onNodeWithContentDescription("Correct").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("That’s right, に marks the destination.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Now try this one.").assertDoesNotExist()
+        compose.onNodeWithText("Practice again").performScrollTo().assertIsDisplayed()
     }
 
     private fun receivedSession(): PracticeSession {
@@ -123,6 +244,11 @@ class PracticeUiTest {
 
 }
 
+private val fixturePortraits = PracticePortraits(
+    Tutor("hana", "Hana", "female", "hana-v1", null),
+    NarrationVoice("1", "Narrator", "male-02-v2")
+)
+
 private class PracticeUiGateway(startInExercise: Boolean = false) : PracticeGateway {
     val source = PracticeSource(JournalId(JournalIds.newId()), JournalId(JournalIds.newId()))
     private val turns = listOf(
@@ -137,7 +263,7 @@ private class PracticeUiGateway(startInExercise: Boolean = false) : PracticeGate
     }
     override suspend fun get(id: String) = session
     override suspend fun retry(id: String) = session
-    override suspend fun portraits(session: PracticeSession) = PracticePortraits()
+    override suspend fun portraits(session: PracticeSession) = fixturePortraits
     override suspend fun send(id: String, request: PracticeRequest): PracticeSession {
         val progress = if (request.action == "answer") {
             session.progress.copy(turns = session.progress.turns + listOf(

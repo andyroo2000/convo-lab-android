@@ -11,6 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.cdcg.convolab.ui.JournalBubbles
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -69,11 +75,17 @@ private fun CorrectionPointer(placement: State<PopoverPointer>, edited: Boolean,
     // Both orientations use the same fixed padding, and layout finishes before this draw.
     Canvas(modifier) {
         val pointer = placement.value
-        val center = pointer.x.toFloat().coerceIn(36.dp.toPx(), size.width - 36.dp.toPx())
-        val edge = if (pointer.top) 8.dp.toPx() else size.height - 8.dp.toPx()
-        val tip = if (pointer.top) 0f else size.height
-        val color = if (pointer.top && edited) Color(0xFF398C43) else Color.White
-        drawPath(Path().apply { moveTo(center - 12.dp.toPx(), edge); lineTo(center, tip); lineTo(center + 12.dp.toPx(), edge); close() }, color)
+        val width = JournalBubbles.Width.toPx()
+        val inset = width / 2
+        val margin = minOf(37.dp.toPx(), size.width / 2)
+        val center = pointer.x.toFloat().coerceIn(margin, size.width - margin)
+        val top = 8.dp.roundToPx() + inset
+        val edge = if (pointer.top) top else size.height - top
+        val tip = if (pointer.top) inset else size.height - inset
+        val triangle = Path().apply { moveTo(center - 12.dp.toPx(), edge); lineTo(center, tip); lineTo(center + 12.dp.toPx(), edge); close() }
+        val body = Path().apply { addRoundRect(RoundRect(inset, top, size.width - inset, size.height - top, CornerRadius(24.dp.toPx() - inset))) }
+        drawPath(triangle, if (pointer.top && edited) Color(0xFF398C43) else Color.White)
+        drawPath(Path.combine(PathOperation.Union, body, triangle), JournalBubbles.TutorLine, style = Stroke(width, join = StrokeJoin.Round))
     }
 }
 

@@ -1,6 +1,5 @@
 package com.cdcg.convolab.journal.practice
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -8,11 +7,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import com.cdcg.convolab.ui.JournalBubbles
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.*
 import com.cdcg.convolab.journal.audio.VoicePortrait
 import com.cdcg.convolab.journal.conversation.TutorPortrait
@@ -35,12 +37,11 @@ fun PracticeBubble(
     reaction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = PracticeBubbleShape(learner)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
         if (!learner) PracticePortrait(portraits, false)
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy((-10).dp)) {
-            Column(Modifier.fillMaxWidth().background(if (learner) PracticeColors.Green else PracticeColors.Blue, shape)
-                .border(BorderStroke(1.dp, if (learner) PracticeColors.GreenBorder else PracticeColors.BlueBorder), shape).padding(18.dp),
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((-20).dp)) {
+            Column(Modifier.fillMaxWidth().speechBubble(learner).padding(18.dp)
+                .padding(bottom = if (reaction != null) 7.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
             reaction?.invoke()
         }
@@ -49,7 +50,7 @@ fun PracticeBubble(
 }
 
 @Composable
-private fun PracticePortrait(portraits: PracticePortraits, learner: Boolean) {
+internal fun PracticePortrait(portraits: PracticePortraits, learner: Boolean) {
     Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(Modifier.size(80.dp).background(Color.White, CircleShape).border(1.dp, PracticeColors.BlueBorder, CircleShape)) {
             if (learner) portraits.narrator?.let { VoicePortrait(it, Modifier.fillMaxSize()) }
@@ -59,15 +60,24 @@ private fun PracticePortrait(portraits: PracticePortraits, learner: Boolean) {
     }
 }
 
-private class PracticeBubbleShape(private val right: Boolean) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val radius = with(density) { 18.dp.toPx() }
-        val tail = with(density) { 10.dp.toPx() }
-        val center = with(density) { 34.dp.toPx() }
-        val body = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius))) }
-        val edge = if (right) size.width else 0f
-        val point = if (right) edge + tail else -tail
-        val triangle = Path().apply { moveTo(edge, center - tail); lineTo(point, center); lineTo(edge, center + tail); close() }
-        return Outline.Generic(Path.combine(PathOperation.Union, body, triangle))
+// The tail projects into the gutter. Paint a single continuous stroke on the union
+// so the border is not clipped at the content bounds or drawn across the join.
+internal fun Modifier.speechBubble(learner: Boolean) = drawWithCache {
+    val width = JournalBubbles.Width.toPx()
+    val inset = width / 2
+    val radius = 18.dp.toPx()
+    val tail = 10.dp.toPx()
+    val center = minOf(34.dp.toPx(), size.height / 2)
+    val body = Path().apply { addRoundRect(RoundRect(inset, inset, size.width - inset, size.height - inset, CornerRadius(radius))) }
+    val right = learner == (layoutDirection == LayoutDirection.Ltr)
+    val edge = if (right) size.width - inset else inset
+    val point = if (right) edge + tail else edge - tail
+    val triangle = Path().apply { moveTo(edge, center - tail); lineTo(point, center); lineTo(edge, center + tail); close() }
+    val outline = Path.combine(PathOperation.Union, body, triangle)
+    val stroke = Stroke(width, join = StrokeJoin.Round)
+    onDrawWithContent {
+        drawPath(outline, if (learner) PracticeColors.Green else PracticeColors.Blue)
+        clipPath(body) { this@onDrawWithContent.drawContent() }
+        drawPath(outline, if (learner) JournalBubbles.LearnerLine else JournalBubbles.TutorLine, style = stroke)
     }
 }

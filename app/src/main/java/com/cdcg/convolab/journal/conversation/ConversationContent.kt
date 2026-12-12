@@ -1,6 +1,5 @@
 package com.cdcg.convolab.journal.conversation
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -32,7 +31,7 @@ fun ConversationContent(presentation: ConversationPresentation, tutor: TutorPres
     val state = presentation.state
     Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
         state.replies.forEach { binding -> key(binding.controller) {
-            Surface(color = Color(0xFFFAFCFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0x1F007AFF))) {
+            Surface(color = Color(0xFFFAFCFF), shape = RoundedCornerShape(16.dp), border = JournalBubbles.Learner) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                     binding.node?.question?.let { TeacherQuestion(it, binding.node?.parentId?.let(::JournalId)) }
                     HorizontalDivider()

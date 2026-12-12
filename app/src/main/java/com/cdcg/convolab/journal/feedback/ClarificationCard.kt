@@ -40,7 +40,7 @@ fun ClarificationCard(presentation: FeedbackPresentation, clarification: Clarifi
     val answer = if (selected == custom) other else selected.orEmpty()
     val pending = presentation.state.snapshot?.pendingAnswer != null
     val enabled = !presentation.state.busy && !pending
-    JournalCard {
+    JournalCard(border = JournalBubbles.Tutor) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(question.prompt, style = JournalStyle.Body, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
             (question.choices + custom).distinct().forEach { choice ->

@@ -35,6 +35,7 @@ class JournalInputEditor(initial: String, private val session: JournalInputSessi
         render(model.external(text))
     }
     fun choose(index: Int) { render(model.choose(index)) }
+    fun accept() { render(model.accept()) }
     fun finish() { render(model.commit()) }
     fun section(direction: Int) { render(model.focusSection(direction)) }
     fun resize(direction: Int) { render(model.resize(direction)) }
