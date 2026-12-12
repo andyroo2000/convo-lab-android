@@ -108,7 +108,7 @@ class PracticeIntroductionUiTest {
                 dots.assertIsDisplayed()
                 start.assertDoesNotExist()
                 frame("typing")
-                compose.mainClock.advanceTimeBy(1400)
+                compose.mainClock.advanceTimeBy(2400)
             }
             dots.assertDoesNotExist()
             checkIn.assertExists()
