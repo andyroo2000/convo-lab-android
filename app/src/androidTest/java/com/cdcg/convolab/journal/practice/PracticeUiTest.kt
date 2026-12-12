@@ -87,8 +87,16 @@ class PracticeUiTest {
         compose.onNodeWithText("Another example, please").assertDoesNotExist()
         compose.onNodeWithText("Keep practicing").assertDoesNotExist()
         compose.onNodeWithContentDescription("Your answer").assertIsDisplayed()
+        compose.runOnIdle { controller.edit("未送信") }
         compose.onNodeWithContentDescription("Next point").assertIsEnabled().performClick()
+        compose.onNodeWithText("Keep writing").performClick()
+        compose.onNodeWithContentDescription("Your answer").assertTextContains("未送信")
+        assertEquals("answer", api.sent)
+        compose.onNodeWithContentDescription("Next point").performClick()
+        compose.onNodeWithText("Discard and continue").performClick()
         compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
+        assertEquals("next", api.sent)
+        assertTrue(controller.state.value.reply.isEmpty())
     }
 
     @Test fun answerMotionKeepsTheNextPromptAndActionsHiddenUntilExpansion() {
@@ -163,6 +171,30 @@ class PracticeUiTest {
     private fun askTutor() {
         compose.onNodeWithContentDescription("Practice options").performClick()
         compose.onNodeWithText("Ask your tutor").performClick()
+    }
+
+    @Test fun earlyFinishAsksBeforeDiscardingAndKeepsWritingOnCancel() {
+        val api = PracticeUiGateway(startInExercise = true)
+        val controller = mount(api)
+        compose.runOnIdle { controller.edit("まだ書いています") }
+        compose.onNodeWithContentDescription("Practice options").performClick()
+        compose.onNodeWithText("Finish for now").performClick()
+        compose.onNodeWithText("Keep writing").performClick()
+        assertNull(api.sent)
+        compose.onNodeWithContentDescription("Your answer").assertTextContains("まだ書いています")
+    }
+
+    @Test fun finalPointAsksBeforeFinishingWithAnUnsentAnswer() {
+        val api = PracticeUiGateway(startInExercise = true, multiple = false)
+        val controller = mount(api)
+        compose.runOnIdle { controller.edit("未送信") }
+        compose.onNodeWithContentDescription("Finish practice").performClick()
+        compose.onNodeWithText("Discard your answer?").assertIsDisplayed()
+        assertNull(api.sent)
+        compose.onNodeWithText("Discard and continue").performClick()
+        compose.waitUntil(5000) { controller.state.value.session?.progress?.phase == "complete" }
+        assertEquals("finish", api.sent)
+        assertTrue(controller.state.value.reply.isEmpty())
     }
 
     @Test fun aNarrowHeaderStaysPinnedAndCanReturnToTheLatestMessage() {

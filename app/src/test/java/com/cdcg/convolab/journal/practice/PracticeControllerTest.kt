@@ -34,6 +34,33 @@ class PracticeControllerTest {
         assertEquals("", next.state.value.reply)
     }
 
+    @Test fun leavingAPointClearsOnlyAnAcknowledgedUnchangedReply() = runTest {
+        val gateway = PracticeFakeGateway()
+        val memory = PracticeMemory()
+        val controller = PracticeController(gateway, memory, backgroundScope, StandardTestDispatcher(testScheduler))
+        controller.open(gateway.source)?.join()
+        controller.edit("途中の答え")
+        gateway.fail = true
+        controller.send("next")
+        runCurrent()
+        assertEquals("途中の答え", controller.state.value.reply)
+        assertTrue(memory.draft.replies.containsValue("途中の答え"))
+        gateway.fail = false
+        controller.retry()?.join()
+        assertEquals("", controller.state.value.reply)
+        assertTrue(memory.draft.replies.isEmpty())
+        assertNull(gateway.requests.last().text)
+
+        gateway.submitGate = CompletableDeferred()
+        controller.edit("別の答え")
+        controller.send("finish")
+        runCurrent()
+        controller.edit("新しい答え")
+        gateway.submitGate!!.complete(Unit)
+        runCurrent()
+        assertEquals("新しい答え", controller.state.value.reply)
+    }
+
     @Test fun clarificationKeepsTheUnfinishedExerciseAnswer() = runTest {
         val gateway = PracticeFakeGateway()
         val controller = PracticeController(gateway, PracticeMemory(), backgroundScope, StandardTestDispatcher(testScheduler))

@@ -38,6 +38,10 @@ fun PracticeScreen(state: PracticeState, controller: PracticeController, content
     }
     val closeInput = closePracticeInput(input)
     val back = { closeInput(); controller.page(false) }
+    val navigate = rememberPracticeNavigation(view, controller, closeInput) { action ->
+        if (action == "ask") controller.asking(true)
+        else delivery.send(controller.state.value, controller, action)
+    }
     BackHandler(onBack = back)
     FollowComposer(scroll, state.asking)
     LifecycleStartEffect(controller) {
@@ -52,11 +56,7 @@ fun PracticeScreen(state: PracticeState, controller: PracticeController, content
                 if (!compact) Box(Modifier.background(JournalBrand.Green)) {
                     NotebookHeader(true, { back(); contents() }, menu, compactItems = true)
                 }
-                if (view.phase != "complete") PracticeLessonHeader(view, scroll, back) { action ->
-                    closeInput()
-                    if (action == "ask") controller.asking(true)
-                    else delivery.send(controller.state.value, controller, action)
-                }
+                if (view.phase != "complete") PracticeLessonHeader(view, scroll, back, navigate)
                 PracticeLog(view, controller, delivery, scroll)
                 if (view.preparing == null) PracticeDock(state, controller, delivery, view.active)
                 JournalInputDock(compact = true)
