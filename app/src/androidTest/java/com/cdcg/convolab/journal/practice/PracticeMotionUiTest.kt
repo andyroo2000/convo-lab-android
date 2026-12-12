@@ -29,11 +29,11 @@ class PracticeMotionUiTest {
 
     @Test fun delayedQuestionReplacesTheWaitingDotsWithoutAnotherPause() {
         val exchange = mount("answer", snapshot(reviewed, busy = true))
-        compose.mainClock.advanceTimeBy(1250)
+        compose.mainClock.advanceTimeBy(2700)
         compose.onNodeWithText(note).assertIsDisplayed()
         compose.onNodeWithTag("practice-typing").assertIsDisplayed()
         compose.runOnUiThread { state = snapshot(reviewed + prompt) }
-        compose.mainClock.advanceTimeBy(440)
+        compose.mainClock.advanceTimeBy(680)
         compose.onAllNodesWithText(note).assertCountEquals(1)
         compose.onNodeWithText(prompt.text).assertIsDisplayed()
         compose.onNodeWithTag("practice-typing").assertDoesNotExist()
@@ -42,7 +42,7 @@ class PracticeMotionUiTest {
 
     @Test fun aFinalUnannotatedApprovalNeverShowsEmptyDots() {
         val exchange = mount("answer", snapshot(listOf(answer, receipt.copy(reinforcement = null))))
-        compose.mainClock.advanceTimeBy(340)
+        compose.mainClock.advanceTimeBy(900)
         compose.onNodeWithContentDescription("Correct").assertIsDisplayed()
         compose.onNodeWithTag("practice-typing").assertDoesNotExist()
         assertTrue(exchange.complete)
@@ -56,7 +56,7 @@ class PracticeMotionUiTest {
         compose.mainClock.advanceTimeBy(320)
         compose.onNodeWithTag("practice-typing").assertIsDisplayed()
         compose.onNodeWithText(prompt.text).assertDoesNotExist()
-        compose.mainClock.advanceTimeBy(680)
+        compose.mainClock.advanceTimeBy(1550)
         compose.onNodeWithText(prompt.text).assertIsDisplayed()
         assertTrue(exchange.complete)
     }
@@ -64,10 +64,10 @@ class PracticeMotionUiTest {
     @Test fun unreviewedFeedbackGoesFromDotsToTextWithoutAReaction() {
         val feedback = prompt.copy(kind = "feedback", text = "Try the past tense here.")
         val exchange = mount("answer", snapshot(listOf(answer, feedback)))
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(750)
         compose.onNodeWithTag("practice-typing").assertIsDisplayed()
         compose.onNodeWithText(feedback.text).assertDoesNotExist()
-        compose.mainClock.advanceTimeBy(680)
+        compose.mainClock.advanceTimeBy(1550)
         compose.onNodeWithText(feedback.text).assertIsDisplayed()
         compose.onNodeWithContentDescription("Correct").assertDoesNotExist()
         assertTrue(exchange.complete)
@@ -78,12 +78,12 @@ class PracticeMotionUiTest {
         val draft = snapshot(emptyList()).copy(asking = true)
         val initial = draft.copy(draft = PracticeDraft(replies = mapOf(draft.step to text)))
         val exchange = mount("message", snapshot(emptyList(), busy = true), initial)
-        compose.mainClock.advanceTimeBy(1050)
+        compose.mainClock.advanceTimeBy(1620)
         compose.onNodeWithText(text).assertIsDisplayed()
         compose.onNodeWithTag("practice-typing").assertIsDisplayed()
-        val turns = listOf(answer.copy(kind = "message", text = text), prompt.copy(kind = "reply"))
+        val turns = listOf(answer.copy(kind = "message", text = text), prompt.copy(kind = "feedback"))
         compose.runOnUiThread { state = snapshot(turns) }
-        compose.mainClock.advanceTimeBy(450)
+        compose.mainClock.advanceTimeBy(680)
         compose.onAllNodesWithText(text).assertCountEquals(1)
         compose.onNodeWithText(prompt.text).assertIsDisplayed()
         assertTrue(exchange.complete)

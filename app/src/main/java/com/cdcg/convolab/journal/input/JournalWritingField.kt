@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -23,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cdcg.convolab.ui.*
 
-data class WritingOptions(val label: String, val enabled: Boolean = true, val style: TextStyle = TextStyle.Default, val placeholder: String = "")
+data class WritingOptions(val label: String, val enabled: Boolean = true, val style: TextStyle = TextStyle.Default, val placeholder: String = "", val onSend: (() -> Unit)? = null)
 
 @Composable
 fun JournalWritingField(text: String, changed: (String) -> Unit, options: WritingOptions, modifier: Modifier = Modifier) {
@@ -60,6 +62,7 @@ private fun InputEditorField(editor: JournalInputEditor, options: WritingOptions
     val host = LocalInputHost.current
     val cursorSize = with(LocalDensity.current) { (options.style.fontSize.takeIf { it.isSpecified } ?: 20.sp).toPx() }
     val cursor = remember(editor, cursorSize) { JournalCursorBrush(cursorSize) }
+    val submit = rememberJournalSubmit(editor, options.onSend)
     BasicTextField(state = editor.field, inputTransformation = { editor.transform(this) }, enabled = options.enabled,
         outputTransformation = {
             editor.snapshot.composition?.let { addStyle(SpanStyle(textDecoration = TextDecoration.Underline), it.first, it.last.coerceAtMost(length)) }
@@ -68,8 +71,10 @@ private fun InputEditorField(editor: JournalInputEditor, options: WritingOptions
         textStyle = options.style, cursorBrush = cursor,
         onTextLayout = { cursor.textLayout = it },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
+            imeAction = if (submit == null) ImeAction.Default else ImeAction.Send,
             keyboardType = if (mode == JournalKeyboard.BuiltIn) KeyboardType.Ascii else KeyboardType.Text),
-        modifier = modifier.drawWithContent { cursor.align(editor.field.selection.start); drawContent() }.onFocusChanged { if (it.isFocused) host?.focus(editor) }
+        onKeyboardAction = submit?.let { callback -> KeyboardActionHandler { callback.submit() } },
+        modifier = modifier.submitKey(submit).drawWithContent { cursor.align(editor.field.selection.start); drawContent() }.onFocusChanged { if (it.isFocused) host?.focus(editor) }
             .semantics { contentDescription = options.label },
         decorator = { inner ->
             Column {

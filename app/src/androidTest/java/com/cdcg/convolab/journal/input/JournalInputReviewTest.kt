@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -58,7 +59,29 @@ class JournalInputReviewTest {
         assertNull(session.error)
         assertEquals("Typing learning was reset on this device.", session.status)
     }
-    private fun launch(initial: String = "", mode: JournalKeyboard = JournalKeyboard.BuiltIn) {
+    @Test fun enterConfirmsHighlightedJapaneseBeforeItCanSend() {
+        var sent = 0
+        launch(onSend = { sent++ })
+        val field = compose.onNodeWithTag("input").performClick()
+        "nihongo".forEach { field.performTextInput(it.toString()) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("日本語").fetchSemanticsNodes().isNotEmpty() }
+        field.performTextInput(" ")
+        field.performKeyInput { pressKey(Key.Enter) }
+        compose.waitForIdle()
+        assertEquals("日本語", text)
+        assertEquals(0, sent)
+    }
+
+    @Test fun deviceSendActionSubmitsOnlyOnce() {
+        var sent = 0
+        launch(mode = JournalKeyboard.Device, onSend = { sent++ })
+        val field = compose.onNodeWithTag("input").performClick()
+        field.performTextInput("図書館に行きました。")
+        field.performImeAction()
+        assertEquals(1, sent)
+    }
+
+    private fun launch(initial: String = "", mode: JournalKeyboard = JournalKeyboard.BuiltIn, onSend: (() -> Unit)? = null) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val preference = KeyboardPreference(context.getSharedPreferences("review-${UUID.randomUUID()}", Context.MODE_PRIVATE))
         preference.change(mode)
@@ -69,7 +92,7 @@ class JournalInputReviewTest {
             val host = remember { JournalInputHost() }
             ConvoLabTheme { CompositionLocalProvider(LocalJournalInput provides session, LocalInputHost provides host) {
                 Column {
-                    JournalWritingField(text, { text = it }, WritingOptions("Writing"), Modifier.testTag("input"))
+                    JournalWritingField(text, { text = it }, WritingOptions("Writing", onSend = onSend), Modifier.testTag("input"))
                     JournalInputDock()
                 }
             } }

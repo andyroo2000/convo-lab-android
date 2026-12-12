@@ -1,6 +1,9 @@
 package com.cdcg.convolab.journal.practice
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.runtime.*
@@ -48,10 +51,28 @@ internal class PracticeExchange(state: PracticeState, action: String, val scroll
     private val submitted = state.reply.takeIf { answering || action == "message" }
     // Ready replaces the full explanation. Do not reserve its old scroll offset
     // in the shorter exercise, or the first prompt could start above the viewport.
-    val start = if (action == "ready") 0 else scroll.value
+    private val start = if (action == "ready") 0 else scroll.value
+    val outgoing = Animatable(if (submitted != null) 0f else 1f)
+    var arrived by mutableStateOf(submitted == null)
+        private set
+    private var restingPosition = start
     private val height = start + scroll.viewportSize
     var limit by mutableIntStateOf(Int.MAX_VALUE)
     var complete by mutableStateOf(false)
+
+    suspend fun arrive() {
+        if (arrived) return
+        outgoing.animateTo(1f, tween(320, easing = LinearOutSlowInEasing))
+        restingPosition = scroll.value
+        arrived = true
+    }
+
+    fun followPosition(entrance: Float): Int {
+        val from = if (arrived) restingPosition else start
+        val progress = if (arrived) entrance else outgoing.value
+        val distance = minOf(scroll.maxValue, limit) - from
+        return from + (distance.coerceAtLeast(0) * progress).toInt()
+    }
 
     fun isActiveFor(state: PracticeState) = !complete && sessionId == state.session?.id
 
@@ -78,10 +99,7 @@ internal fun FollowReply(exchange: PracticeExchange, entrance: () -> Float) {
         val following = launch {
             // Follow actual animated layout growth. A drag permanently takes over
             // scrolling for this exchange, even if the network response arrives later.
-            snapshotFlow {
-                val distance = minOf(scroll.maxValue, exchange.limit) - exchange.start
-                exchange.start + (distance.coerceAtLeast(0) * entrance()).toInt()
-            }.collect { target ->
+            snapshotFlow { exchange.followPosition(entrance()) }.collect { target ->
                 if (!scroll.isScrollInProgress && target > scroll.value) scroll.scrollTo(target)
             }
         }
