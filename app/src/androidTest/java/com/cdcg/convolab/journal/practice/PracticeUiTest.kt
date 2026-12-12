@@ -99,7 +99,7 @@ class PracticeUiTest {
         assertTrue(controller.state.value.reply.isEmpty())
     }
 
-    @Test fun answerMotionKeepsTheNextPromptAndActionsHiddenUntilExpansion() {
+    @Test fun answerMotionKeepsTheNextPromptAndActionsHiddenUntilReveal() {
         val controller = mount(PracticeUiGateway(startInExercise = true))
         compose.runOnIdle { controller.edit("おもしろかったです") }
         val submit = compose.onNodeWithContentDescription("Send answer").assertIsDisplayed()
@@ -110,7 +110,7 @@ class PracticeUiTest {
             frame(160, "outgoing")
             if (ValueAnimator.areAnimatorsEnabled()) {
                 compose.onNodeWithContentDescription("Correct").assertDoesNotExist()
-                frame(368, "pop")
+                frame(1968, "pop")
             }
             val reaction = compose.onNodeWithContentDescription("Correct").assertIsDisplayed()
             if (ValueAnimator.areAnimatorsEnabled()) assertReplyFrames(reaction)
@@ -123,14 +123,14 @@ class PracticeUiTest {
     }
 
     private fun assertReplyFrames(reaction: SemanticsNodeInteraction) {
-        frame(656, "dots")
+        frame(1456, "dots")
         compose.onNodeWithTag("practice-typing").assertIsDisplayed()
         compose.onNodeWithText("Describe yesterday’s dinner.").assertDoesNotExist()
         compose.onNodeWithContentDescription("Your answer").assertDoesNotExist()
         val before = reaction.getUnclippedBoundsInRoot().top
-        frame(864, "expand")
-        frame(192, "crossfade")
-        frame(448, "ready")
+        frame(1456, "typing")
+        frame(368, "reply")
+        frame(592, "ready")
         assertTrue(reaction.getUnclippedBoundsInRoot().top <= before)
     }
 

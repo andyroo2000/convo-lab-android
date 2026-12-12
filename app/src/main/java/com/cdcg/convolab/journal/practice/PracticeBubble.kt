@@ -35,11 +35,14 @@ fun PracticeBubble(
     portraits: PracticePortraits,
     learner: Boolean = false,
     reaction: (@Composable () -> Unit)? = null,
+    entrance: (() -> Float)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    PracticeBubbleRow(portraits, learner) {
+    val bubble = if (entrance == null) Modifier else Modifier.bubbleEntrance(learner, entrance)
+    val portrait = if (entrance == null) Modifier else Modifier.portraitEntrance(entrance)
+    PracticeBubbleRow(portraits, learner, portrait = portrait) {
         Column(verticalArrangement = Arrangement.spacedBy((-20).dp)) {
-            Column(Modifier.speechBubble(learner).padding(18.dp)
+            Column(bubble.speechBubble(learner).padding(18.dp)
                 .padding(bottom = if (reaction != null) 7.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
             reaction?.invoke()
@@ -48,23 +51,26 @@ fun PracticeBubble(
 }
 
 @Composable
-internal fun PracticeBubbleRow(portraits: PracticePortraits, learner: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun PracticeBubbleRow(
+    portraits: PracticePortraits, learner: Boolean, modifier: Modifier = Modifier,
+    portrait: Modifier = Modifier, content: @Composable () -> Unit
+) {
     val side = if (learner) Alignment.End else Alignment.Start
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
         val narrow = maxWidth < 600.dp
-        val portrait = if (narrow) 56.dp else 80.dp
+        val size = if (narrow) 56.dp else 80.dp
         Row(Modifier.align(if (learner) Alignment.TopEnd else Alignment.TopStart).fillMaxWidth(if (narrow) .94f else .90f),
             horizontalArrangement = Arrangement.spacedBy(16.dp, side)) {
-            if (!learner) PracticePortrait(portraits, false, portrait)
+            if (!learner) PracticePortrait(portraits, false, size, portrait)
             Box(Modifier.weight(1f, fill = false)) { content() }
-            if (learner) PracticePortrait(portraits, true, portrait)
+            if (learner) PracticePortrait(portraits, true, size, portrait)
         }
     }
 }
 
 @Composable
-private fun PracticePortrait(portraits: PracticePortraits, learner: Boolean, size: Dp) {
-    Column(Modifier.width(size), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun PracticePortrait(portraits: PracticePortraits, learner: Boolean, size: Dp, modifier: Modifier) {
+    Column(modifier.width(size), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(Modifier.size(size).background(Color.White, CircleShape).border(1.dp, PracticeColors.BlueBorder, CircleShape)) {
             if (learner) portraits.narrator?.let { VoicePortrait(it, Modifier.fillMaxSize()) }
             else portraits.tutor?.let { TutorPortrait(it, Modifier.fillMaxSize()) }

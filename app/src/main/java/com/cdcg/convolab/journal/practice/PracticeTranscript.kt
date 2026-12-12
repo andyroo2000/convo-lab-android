@@ -38,26 +38,21 @@ internal fun PracticeTranscript(
             val fresh = exchange?.isNew(row.turn.id) == true && row.turn.role == "learner"
             val motion = if (fresh) exchange else null
             val anchor = if (row === rows.last()) focus else Modifier
-            Box(anchor.outgoing(motion)) { TranscriptBubble(row, state.portraits, motion) }
+            Box(anchor) { TranscriptBubble(row, state.portraits, motion) }
         }
     }
     val pending = if (exchange == null) session.pendingText else exchange.pending(rows)
     pending?.let { text ->
-        Box(Modifier.outgoing(exchange)) { PracticeBubble(state.portraits, learner = true) { PracticeText(text, learner = true) } }
+        PracticeBubble(state.portraits, learner = true, entrance = exchange?.entrance()) {
+            PracticeText(text, learner = true)
+        }
     }
-    if (exchange != null) key(exchange) { LiveTutorReply(state, exchange, reply, viewportTop) }
+    if (exchange != null) key(exchange) {
+        LiveTutorReply(state, exchange, rows, viewportTop)
+    }
 }
 
-private fun Modifier.outgoing(exchange: PracticeExchange?): Modifier {
-    if (exchange == null) return this
-    return graphicsLayer {
-        val fraction = exchange.outgoing.value
-        translationY = (1f - fraction) * 78.dp.toPx()
-        scaleX = .94f + .06f * fraction
-        scaleY = scaleX
-        alpha = .05f + .95f * fraction
-    }
-}
+private fun PracticeExchange.entrance(): () -> Float = { outgoing.value }
 
 // Only scroll on a newly encountered row outside a live exchange. Once the
 // animation hands off to the settled transcript, the turn ID is unchanged.
@@ -80,9 +75,9 @@ private fun Modifier.transcriptFocus(rows: List<PracticeRow>, exchange: Practice
 @Composable
 internal fun TranscriptBubble(row: PracticeRow, portraits: PracticePortraits, motion: PracticeExchange? = null) {
     val reaction: (@Composable () -> Unit)? = row.reaction?.let { receipt ->
-        { if (motion?.arrived == false) Spacer(Modifier.size(41.dp)) else CorrectReaction(receipt.emoji, motion != null) }
+        { if (motion?.badgeReady == false) Spacer(Modifier.size(41.dp)) else CorrectReaction(receipt.emoji, motion != null) }
     }
-    PracticeBubble(portraits, row.turn.role == "learner", reaction) { TranscriptText(row) }
+    PracticeBubble(portraits, row.turn.role == "learner", reaction, motion?.entrance()) { TranscriptText(row) }
 }
 
 @Composable
@@ -104,7 +99,7 @@ private fun CorrectReaction(emoji: String, pop: Boolean) {
     val label = stringResource(R.string.correct_reaction)
     val scale = remember { Animatable(if (pop) 0.68f else 1f) }
     LaunchedEffect(Unit) {
-        if (pop) scale.animateTo(1f, keyframes { durationMillis = 360; 1.08f at 234 })
+        if (pop) scale.animateTo(1f, keyframes { durationMillis = BADGE_POP_MS; 1.08f at 312 })
     }
     Surface(
         Modifier.padding(start = 9.dp).size(41.dp).graphicsLayer {

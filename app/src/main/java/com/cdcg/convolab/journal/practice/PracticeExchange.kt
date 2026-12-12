@@ -2,7 +2,7 @@ package com.cdcg.convolab.journal.practice
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.interaction.DragInteraction
@@ -55,6 +55,7 @@ internal class PracticeExchange(state: PracticeState, action: String, val scroll
     val outgoing = Animatable(if (submitted != null) 0f else 1f)
     var arrived by mutableStateOf(submitted == null)
         private set
+    var badgeReady by mutableStateOf(false)
     private var restingPosition = start
     private val height = start + scroll.viewportSize
     var limit by mutableIntStateOf(Int.MAX_VALUE)
@@ -62,16 +63,20 @@ internal class PracticeExchange(state: PracticeState, action: String, val scroll
 
     suspend fun arrive() {
         if (arrived) return
-        outgoing.animateTo(1f, tween(320, easing = LinearOutSlowInEasing))
+        outgoing.animateTo(1f, tween(BUBBLE_MS, easing = LinearEasing))
         restingPosition = scroll.value
         arrived = true
+    }
+
+    fun startFollowingReply() {
+        restingPosition = scroll.value
     }
 
     fun followPosition(entrance: Float): Int {
         val from = if (arrived) restingPosition else start
         val progress = if (arrived) entrance else outgoing.value
         val distance = minOf(scroll.maxValue, limit) - from
-        return from + (distance.coerceAtLeast(0) * progress).toInt()
+        return from + (distance.coerceAtLeast(0) * scrollEase.transform(progress)).toInt()
     }
 
     fun isActiveFor(state: PracticeState) = !complete && sessionId == state.session?.id
@@ -86,6 +91,9 @@ internal class PracticeExchange(state: PracticeState, action: String, val scroll
     fun tutor(rows: List<PracticeRow>): PracticeRow? =
         rows.lastOrNull()?.takeIf { it.turn.role == "tutor" && isNew(it.turn.id) }
 
+    fun approved(rows: List<PracticeRow>) =
+        rows.any { it.reaction != null && isNew(it.turn.id) }
+
     fun locate(row: LayoutCoordinates, viewportTop: Float, padding: Int) {
         // Stop at the reaction for a long reply instead of scrolling past its start.
         limit = (scroll.value + row.positionInRoot().y - viewportTop - padding).toInt().coerceAtLeast(start)
@@ -97,7 +105,7 @@ internal fun FollowReply(exchange: PracticeExchange, entrance: () -> Float) {
     LaunchedEffect(exchange) {
         val scroll = exchange.scroll
         val following = launch {
-            // Follow actual animated layout growth. A drag permanently takes over
+            // Follow each entrance. A drag permanently takes over
             // scrolling for this exchange, even if the network response arrives later.
             snapshotFlow { exchange.followPosition(entrance()) }.collect { target ->
                 if (!scroll.isScrollInProgress && target > scroll.value) scroll.scrollTo(target)

@@ -29,7 +29,7 @@ class PracticeMotionUiTest {
 
     @Test fun delayedQuestionReplacesTheWaitingDotsWithoutAnotherPause() {
         val exchange = mount("answer", snapshot(reviewed, busy = true))
-        compose.mainClock.advanceTimeBy(2700)
+        compose.mainClock.advanceTimeBy(5900)
         compose.onNodeWithText(note).assertIsDisplayed()
         compose.onNodeWithTag("practice-typing").assertIsDisplayed()
         compose.runOnUiThread { state = snapshot(reviewed + prompt) }
@@ -42,7 +42,7 @@ class PracticeMotionUiTest {
 
     @Test fun aFinalUnannotatedApprovalNeverShowsEmptyDots() {
         val exchange = mount("answer", snapshot(listOf(answer, receipt.copy(reinforcement = null))))
-        compose.mainClock.advanceTimeBy(900)
+        compose.mainClock.advanceTimeBy(3300)
         compose.onNodeWithContentDescription("Correct").assertIsDisplayed()
         compose.onNodeWithTag("practice-typing").assertDoesNotExist()
         assertTrue(exchange.complete)
@@ -56,7 +56,7 @@ class PracticeMotionUiTest {
         compose.mainClock.advanceTimeBy(320)
         compose.onNodeWithTag("practice-typing").assertIsDisplayed()
         compose.onNodeWithText(prompt.text).assertDoesNotExist()
-        compose.mainClock.advanceTimeBy(1550)
+        compose.mainClock.advanceTimeBy(2700)
         compose.onNodeWithText(prompt.text).assertIsDisplayed()
         assertTrue(exchange.complete)
     }
@@ -64,10 +64,10 @@ class PracticeMotionUiTest {
     @Test fun unreviewedFeedbackGoesFromDotsToTextWithoutAReaction() {
         val feedback = prompt.copy(kind = "feedback", text = "Try the past tense here.")
         val exchange = mount("answer", snapshot(listOf(answer, feedback)))
-        compose.mainClock.advanceTimeBy(750)
+        compose.mainClock.advanceTimeBy(1540)
         compose.onNodeWithTag("practice-typing").assertIsDisplayed()
         compose.onNodeWithText(feedback.text).assertDoesNotExist()
-        compose.mainClock.advanceTimeBy(1550)
+        compose.mainClock.advanceTimeBy(2600)
         compose.onNodeWithText(feedback.text).assertIsDisplayed()
         compose.onNodeWithContentDescription("Correct").assertDoesNotExist()
         assertTrue(exchange.complete)
@@ -78,7 +78,7 @@ class PracticeMotionUiTest {
         val draft = snapshot(emptyList()).copy(asking = true)
         val initial = draft.copy(draft = PracticeDraft(replies = mapOf(draft.step to text)))
         val exchange = mount("message", snapshot(emptyList(), busy = true), initial)
-        compose.mainClock.advanceTimeBy(1620)
+        compose.mainClock.advanceTimeBy(4200)
         compose.onNodeWithText(text).assertIsDisplayed()
         compose.onNodeWithTag("practice-typing").assertIsDisplayed()
         val turns = listOf(answer.copy(kind = "message", text = text), prompt.copy(kind = "feedback"))
@@ -88,6 +88,80 @@ class PracticeMotionUiTest {
         compose.onNodeWithText(prompt.text).assertIsDisplayed()
         assertTrue(exchange.complete)
     }
+
+    @Test fun quickApprovalHasOnePassAfterTheDelayedBadge() {
+        val exchange = mount("answer", snapshot(reviewed + prompt))
+        compose.mainClock.advanceTimeBy(1700)
+        correct.assertDoesNotExist()
+        dots.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(800)
+        correct.assertIsDisplayed()
+        dots.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(900)
+        dots.assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(1600)
+        dots.assertIsDisplayed()
+        question.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(900)
+        dots.assertDoesNotExist()
+        question.assertIsDisplayed()
+        assertTrue(exchange.complete)
+    }
+
+    @Test fun longReviewRestartsOnceAndLeavesRoomForLateApproval() {
+        val exchange = mountWaitingAnswer()
+        compose.mainClock.advanceTimeBy(1500)
+        dots.assertIsDisplayed()
+        correct.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(2400)
+        dots.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(1400)
+        dots.assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(3100)
+        dots.assertIsDisplayed()
+        correct.assertDoesNotExist()
+        compose.runOnUiThread { state = snapshot(reviewed + prompt) }
+        compose.mainClock.advanceTimeBy(750)
+        correct.assertIsDisplayed()
+        question.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(1000)
+        dots.assertDoesNotExist()
+        question.assertIsDisplayed()
+        assertTrue(exchange.complete)
+    }
+
+    @Test fun feedbackArrivingInThePauseSkipsTheSecondBurst() {
+        val exchange = mountWaitingAnswer()
+        compose.mainClock.advanceTimeBy(3800)
+        dots.assertDoesNotExist()
+        val feedback = prompt.copy(kind = "feedback", text = "Use the plain past.")
+        compose.runOnUiThread { state = snapshot(listOf(answer, feedback)) }
+        compose.mainClock.advanceTimeBy(580)
+        compose.onNodeWithText(feedback.text).assertIsDisplayed()
+        correct.assertDoesNotExist()
+        dots.assertDoesNotExist()
+        assertTrue(exchange.complete)
+    }
+
+    @Test fun aLateSmileAloneDoesNotRestartTyping() {
+        val exchange = mountWaitingAnswer()
+        compose.mainClock.advanceTimeBy(4000)
+        dots.assertDoesNotExist()
+        compose.runOnUiThread { state = snapshot(reviewed + prompt) }
+        compose.mainClock.advanceTimeBy(970)
+        correct.assertIsDisplayed()
+        dots.assertDoesNotExist()
+        question.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(850)
+        question.assertIsDisplayed()
+        assertTrue(exchange.complete)
+    }
+
+    private val dots get() = compose.onNodeWithTag("practice-typing")
+    private val correct get() = compose.onNodeWithContentDescription("Correct")
+    private val question get() = compose.onNodeWithText(prompt.text)
+
+    private fun mountWaitingAnswer() = mount("answer", snapshot(listOf(answer), busy = true))
 
     private fun mount(action: String, sent: PracticeState, initial: PracticeState = state): PracticeExchange {
         val exchange = PracticeExchange(initial, action, scroll)

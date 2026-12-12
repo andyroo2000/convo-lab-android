@@ -1,11 +1,7 @@
 package com.cdcg.convolab.journal.practice
 
 import android.animation.ValueAnimator
-import androidx.compose.animation.core.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.dp
 
 internal enum class Intro { Reading, Typing, Revealing, Ready }
 
@@ -23,11 +19,11 @@ internal fun rememberIntroduction(session: PracticeSession?): Intro {
     SideEffect { previous = topic }
     LaunchedEffect(session?.id, topic) {
         if (intro == Intro.Reading) {
-            Animatable(0f).animateTo(1f, tween(450))
+            waitForBeat(450)
             intro = Intro.Typing
-            Animatable(0f).animateTo(1f, tween(1080))
+            waitForBeat(TYPING_MS)
             intro = Intro.Revealing
-            Animatable(0f).animateTo(1f, tween(520))
+            waitForBeat(BUBBLE_MS)
             intro = Intro.Ready
         }
     }
@@ -37,13 +33,9 @@ internal fun rememberIntroduction(session: PracticeSession?): Intro {
 @Composable
 internal fun PracticeCheckIn(portraits: PracticePortraits, intro: Intro) {
     if (intro == Intro.Reading) return
-    val entrance = remember { Animatable(if (intro == Intro.Typing) 0f else 1f) }
-    LaunchedEffect(Unit) { entrance.animateTo(1f, tween(300, easing = LinearOutSlowInEasing)) }
-    val transition = updateTransition(Unit.takeUnless { intro == Intro.Typing }, label = "Tutor check-in")
-    PracticeBubbleRow(portraits, false, Modifier.graphicsLayer {
-        alpha = entrance.value
-        translationY = (1f - entrance.value) * 12.dp.toPx()
-    }) {
-        TutorResponse(transition) { PracticeText("Does that make sense so far?") }
+    PracticeBubbleRow(portraits, false) {
+        TutorResponse(typing = intro == Intro.Typing, animate = intro != Intro.Ready) {
+            PracticeText("Does that make sense so far?")
+        }
     }
 }
