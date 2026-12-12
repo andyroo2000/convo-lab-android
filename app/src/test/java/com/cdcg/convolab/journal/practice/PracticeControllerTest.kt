@@ -158,6 +158,32 @@ class PracticeControllerTest {
         assertFalse(controller.state.value.inLesson)
     }
 
+    @Test fun returningToABusyLessonRefreshesOnceWithoutRacingThePoller() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val gateway = PracticeFakeGateway().apply { preparing = true; readGate = gate }
+        val controller = PracticeController(gateway, PracticeMemory(), backgroundScope, StandardTestDispatcher(testScheduler))
+        controller.open(gateway.source)?.join()
+        assertTrue(controller.state.value.busy)
+        controller.page(false)
+        controller.stop()
+        advanceTimeBy(2_000)
+        assertEquals(0, gateway.reads)
+
+        controller.open(gateway.source)
+        runCurrent()
+        controller.resume()
+        advanceTimeBy(2_000)
+        assertEquals(1, gateway.reads)
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(controller.state.value.inLesson)
+        assertFalse(controller.state.value.busy)
+        assertTrue(controller.state.value.showsComposer)
+        advanceTimeBy(2_000)
+        assertEquals(1, gateway.reads)
+        assertEquals(1, gateway.prepares)
+    }
+
     @Test fun retryRestoresTheSelectionWithoutASpinnerHidingTheError() = runTest {
         val gateway = PracticeFakeGateway()
         val memory = PracticeMemory()
@@ -204,6 +230,8 @@ private class PracticeFakeGateway : PracticeGateway {
     var failGet = false
     var retries = 0
     var reads = 0
+    var preparing = false
+    var readGate: CompletableDeferred<Unit>? = null
     var submitGate: CompletableDeferred<Unit>? = null
     var prepares = 0
     var prepareGate: CompletableDeferred<Unit>? = null
@@ -211,10 +239,11 @@ private class PracticeFakeGateway : PracticeGateway {
         prepares++
         prepareGate?.await()
         if (fail) throw IOException("Offline")
-        return session
+        return session.copy(busy = preparing)
     }
     override suspend fun get(id: String): PracticeSession {
         reads++
+        readGate?.await()
         if (failGet) throw IOException("Read failed")
         return session
     }

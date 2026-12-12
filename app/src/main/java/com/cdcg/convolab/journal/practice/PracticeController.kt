@@ -63,7 +63,12 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
     fun page(value: Boolean) { mutableState.update { it.copy(inLesson = value) }; if (!value) flush() }
     fun flush(): Job { saving?.cancel(); return scope.launch { saveDraft() } }
     fun stop() { polling?.cancel(); polling = null; flush() }
-    fun resume() { if (state.value.session?.busy == true) startPolling() }
+    fun resume() {
+        val current = state.value
+        // Reopening already fetches the latest state. accept() resumes polling if it is still busy.
+        if (!current.inLesson || current.sending) return
+        if (current.session?.busy == true) startPolling()
+    }
     fun edit(text: String) {
         mutableState.update { it.copy(draft = it.draft.copy(replies = it.draft.replies + (it.step to text))) }
         saving?.cancel()
