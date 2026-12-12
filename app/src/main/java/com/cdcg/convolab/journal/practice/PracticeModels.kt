@@ -14,7 +14,10 @@ data class PracticeSegment(val text: String, val reading: String, val kind: Stri
 data class PracticeTurn(val id: String, val role: String, val kind: String, val text: String,
     val blocks: List<PracticeBlock>, val segments: List<PracticeSegment>, val reinforcement: String? = null)
 data class PracticeProgress(val phase: String, val topics: List<PracticeTopic>, val topicsReady: Boolean,
-    val lesson: PracticeLesson?, val turns: List<PracticeTurn>, val topicIndex: Int = 0)
+    val lesson: PracticeLesson?, val turns: List<PracticeTurn>, val topicIndex: Int = 0,
+    val topicIds: List<String> = emptyList()) {
+    val hasNextPoint: Boolean get() = topicIndex + 1 < topicIds.size
+}
 data class PracticeSession(val id: String, val source: PracticeSource, val replyRevision: Int, val version: Int,
     val busy: Boolean, val error: String?, val pendingText: String?, val progress: PracticeProgress)
 data class PracticeRequest(val requestId: String, val expectedVersion: Int, val action: String,
@@ -26,11 +29,13 @@ data class PracticeState(val source: PracticeSource? = null, val session: Practi
     val asking: Boolean = false, val draft: PracticeDraft = PracticeDraft(), val portraits: PracticePortraits = PracticePortraits()) {
     val busy: Boolean get() = sending || session?.busy == true || draft.pending != null
     val step: String get() = "${session?.progress?.topicIndex ?: 0}:${session?.progress?.turns?.lastOrNull { it.kind == "question" }?.id ?: "teaching"}:$asking"
-    val showsComposer: Boolean get() = (asking || session?.progress?.phase == "exercise") && session?.pendingText == null
-    val showsTopics: Boolean get() = session?.progress?.let { it.phase == "topics" && it.topicsReady } == true && session.busy.not()
+    val showsComposer: Boolean get() = (asking || session?.progress?.hasQuestion == true) && session?.pendingText == null
+    val showsTopics: Boolean get() = session?.progress?.let { it.phase == "topics" && it.topicsReady } == true
     val statusError: String? get() = error ?: session?.error ?: if (draft.pending != null && !sending) "Sending was interrupted. Retry to send the same response." else null
     val reply: String get() = draft.replies[step].orEmpty()
 }
+private val PracticeProgress.hasQuestion: Boolean get() = phase == "exercise" && turns.isNotEmpty()
+
 interface PracticeGateway {
     suspend fun prepare(source: PracticeSource): PracticeSession
     suspend fun get(id: String): PracticeSession

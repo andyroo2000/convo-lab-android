@@ -29,6 +29,17 @@ val LocalThinkingTutor = compositionLocalOf<Tutor?> { null }
 @Composable
 fun JournalThinking(lastAnswer: String? = null, returnToDraft: (() -> Unit)? = null) {
     val phrase = remember { ThinkingPhrases.next() }
+    JournalThinkingPanel(phrase, "Your tutor is preparing your feedback. Your writing is saved.") {
+        if (it >= 60) {
+            Text("This is taking longer than usual. Your writing is saved.", style = JournalStyle.Body, modifier = Modifier.padding(top = 20.dp))
+            if (returnToDraft != null) TextButton(onClick = returnToDraft) { Text("Return to journal") }
+        }
+        lastAnswer?.let { SavedThinkingAnswer(it) }
+    }
+}
+
+@Composable
+internal fun JournalThinkingPanel(phrase: Pair<String, String>, description: String, footer: @Composable (Float) -> Unit = {}) {
     val reducedMotion = !ValueAnimator.areAnimatorsEnabled()
     val elapsed = thinkingElapsed(reducedMotion)
     Surface(color = Color(0xFFFFFDF6), contentColor = Color(0xFF542006), shape = RoundedCornerShape(16.dp), border = JournalBubbles.Tutor) {
@@ -40,14 +51,10 @@ fun JournalThinking(lastAnswer: String? = null, returnToDraft: (() -> Unit)? = n
             Text(phrase.first, fontFamily = FontFamily.SansSerif, fontSize = 21.sp, textAlign = TextAlign.Center)
             Text(phrase.second, fontFamily = JournalBrand.Serif, fontSize = 19.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 18.dp).testTag("journal-thinking-english"))
             Spacer(Modifier.height(24.dp))
-            Box(Modifier.semantics { contentDescription = "Your tutor is preparing your feedback. Your writing is saved."; liveRegion = LiveRegionMode.Polite }) {
+            Box(Modifier.semantics { contentDescription = description; liveRegion = LiveRegionMode.Polite }) {
                 ThinkingDots(elapsed, reducedMotion)
             }
-            if (elapsed >= 60) {
-                Text("This is taking longer than usual. Your writing is saved.", style = JournalStyle.Body, modifier = Modifier.padding(top = 20.dp))
-                if (returnToDraft != null) TextButton(onClick = returnToDraft) { Text("Return to journal") }
-            }
-            lastAnswer?.let { SavedThinkingAnswer(it) }
+            footer(elapsed)
         }
     }
 }
