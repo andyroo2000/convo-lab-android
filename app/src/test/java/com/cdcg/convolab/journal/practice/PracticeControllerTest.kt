@@ -61,6 +61,30 @@ class PracticeControllerTest {
         assertEquals("新しい答え", controller.state.value.reply)
     }
 
+    @Test fun restartCannotResurrectADiscardedDraftAfterALostFinishResponse() = runTest {
+        val gateway = PracticeFakeGateway()
+        val memory = PracticeMemory()
+        val controller = PracticeController(gateway, memory, backgroundScope, StandardTestDispatcher(testScheduler))
+        val oldQuestion = "0:q1:false"
+        memory.draft = PracticeDraft(PracticeRequest("lost", 1, "finish"), mapOf(oldQuestion to "未送信"))
+        // The server already finished before the old request is replayed.
+        gateway.session = gateway.session.copy(version = 2, progress = gateway.session.progress.copy(phase = "complete"))
+        controller.open(gateway.source)?.join()
+        controller.retry()?.join()
+        assertNull(memory.draft.pending)
+        gateway.fail = true
+        controller.send("restart")
+        runCurrent()
+        assertEquals("未送信", memory.draft.replies[oldQuestion])
+        gateway.fail = false
+        controller.retry()?.join()
+        gateway.session = gateway.session.copy(progress = gateway.session.progress.copy(phase = "exercise"))
+        controller.refresh()?.join()
+        assertEquals(oldQuestion, controller.state.value.step)
+        assertEquals("", controller.state.value.reply)
+        assertTrue(memory.draft.replies.isEmpty())
+    }
+
     @Test fun clarificationKeepsTheUnfinishedExerciseAnswer() = runTest {
         val gateway = PracticeFakeGateway()
         val controller = PracticeController(gateway, PracticeMemory(), backgroundScope, StandardTestDispatcher(testScheduler))
@@ -250,7 +274,7 @@ private class PracticeMemory : PracticeStorage {
 private class PracticeFakeGateway : PracticeGateway {
     val source = PracticeSource(JournalId(JournalIds.newId()), JournalId(JournalIds.newId()))
     private val question = PracticeTurn("q1", "tutor", "question", "Answer the question.", emptyList(), emptyList())
-    private var session = PracticeSession("practice", source, 0, 1, false, null, null,
+    var session = PracticeSession("practice", source, 0, 1, false, null, null,
         PracticeProgress("exercise", emptyList(), true, null, listOf(question)))
     val requests = mutableListOf<PracticeRequest>()
     var fail = false
