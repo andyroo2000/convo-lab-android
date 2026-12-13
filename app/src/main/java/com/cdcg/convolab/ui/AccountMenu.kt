@@ -1,6 +1,8 @@
 package com.cdcg.convolab.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -9,12 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.cdcg.convolab.journal.conversation.TutorPickerState
 import com.cdcg.convolab.settings.AccountInitial
 import com.cdcg.convolab.journal.appearance.AppearancePanel
 import com.cdcg.convolab.journal.input.KeyboardPanel
 
 val LocalJournalNavigationEnabled = compositionLocalOf { true }
-val LocalTutorPicker = compositionLocalOf<(() -> Unit)?> { null }
+class TutorMenu(val state: TutorPickerState, val open: () -> Unit)
+val LocalTutorPicker = compositionLocalOf<TutorMenu?> { null }
 
 @Composable
 fun AccountMenu(name: String, signOut: () -> Unit, openTypingLab: (() -> Unit)?, settings: (() -> Unit)? = null) {
@@ -29,7 +33,7 @@ fun AccountMenu(name: String, signOut: () -> Unit, openTypingLab: (() -> Unit)?,
             PaperMenuGroup("Journal")
             PaperMenuItem("Appearance", JournalSymbol.Appearance) { expanded = false; panel = "Journal appearance" }
             PaperMenuItem("Keyboard", JournalSymbol.Keyboard) { expanded = false; panel = "How would you like to type?" }
-            tutor?.let { PaperMenuItem("Choose your tutor", JournalSymbol.Person, enabled = navigationEnabled) { expanded = false; it() } }
+            tutor?.let { TutorMenuItem(it.state, navigationEnabled) { expanded = false; it.open() } }
             HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             PaperMenuGroup("Account")
             settings?.let { PaperMenuItem("Settings", JournalSymbol.Settings, enabled = navigationEnabled) { expanded = false; it() } }
@@ -45,4 +49,24 @@ fun AccountMenu(name: String, signOut: () -> Unit, openTypingLab: (() -> Unit)?,
         text = { Text("Changes saved on this device will sync when you sign back in to this account.") },
         confirmButton = { TextButton(onClick = { logout = false; signOut() }) { Text("Log out") } },
         dismissButton = { TextButton(onClick = { logout = false }) { Text("Cancel") } })
+}
+
+@Composable
+private fun TutorMenuItem(state: TutorPickerState, enabled: Boolean, open: () -> Unit) {
+    val summary = when {
+        state.saving -> "Saving…"
+        state.error != null -> "Check preferences"
+        else -> state.preferences?.summary
+    }
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text("Tutor preferences", style = JournalStyle.Body, color = JournalBrand.Ink)
+                summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = JournalBrand.Ink.copy(alpha = .75f)) }
+            }
+        },
+        leadingIcon = { JournalIcon(JournalSymbol.Person, color = JournalBrand.Ink) },
+        trailingIcon = { JournalIcon(JournalSymbol.Chevron, color = JournalBrand.Ink) },
+        enabled = enabled, onClick = open, modifier = Modifier.heightIn(min = 60.dp),
+    )
 }

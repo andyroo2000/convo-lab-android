@@ -46,7 +46,7 @@ private class NotebookPresentation(val state: NotebookState, val controller: Not
 fun NotebookScreen(state: NotebookState, controller: NotebookController, panels: NotebookPanels = NotebookPanels(), menu: NotebookMenu) {
     val input = remember { JournalInputHost() }
     val presentation = NotebookPresentation(state, controller, panels)
-    CompositionLocalProvider(LocalInputHost provides input, LocalJournalNavigationEnabled provides presentation.canNavigate, LocalTutorPicker provides panels.tutor?.controller?.let { { it.showPicker() } }) {
+    CompositionLocalProvider(LocalInputHost provides input, LocalJournalNavigationEnabled provides presentation.canNavigate, LocalTutorPicker provides panels.tutor?.let { TutorMenu(it.state.picker, it.controller.picker::show) }) {
         BackHandler(presentation.canClose) { controller.requestClose() }
         BackHandler(presentation.editing) {}
         BoxWithConstraints(Modifier.fillMaxSize().background(JournalBrand.Green).safeDrawingPadding().imePadding()) {
@@ -75,7 +75,7 @@ private fun ColumnScope.NotebookBody(presentation: NotebookPresentation, keyboar
 @Composable
 private fun NotebookOverlays(presentation: NotebookPresentation) {
     val (state, controller, panels) = Triple(presentation.state, presentation.controller, presentation.panels)
-    if (panels.tutor?.state?.source == null && panels.tutor?.state?.choosing == true) TutorPicker(panels.tutor)
+    if (panels.tutor?.state?.picker?.visible == true) TutorPicker(panels.tutor)
     if (state.contents) NotebookContents(state, controller)
     if (state.closePrompt) CloseDraftSheet(state, controller)
 }

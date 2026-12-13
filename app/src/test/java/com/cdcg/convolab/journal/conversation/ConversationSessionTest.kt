@@ -201,7 +201,7 @@ private class ConversationTutor : TutorGateway {
         TutorQuestion(JournalIds.newId(), "何をしましたか。", "何[なに]をしましたか。", "What did you do?", tutor, "ready", null)
     }
     override suspend fun preferences() = TutorPreferences(tutor.id, listOf(tutor))
-    override suspend fun choose(tutor: Tutor) = preferences()
+    override suspend fun save(edit: TutorEdit) = edit.applyTo(preferences())
     override suspend fun question(entryId: JournalId, questionId: JournalId) = questions.values.first { it.id == questionId.value }
     override suspend fun retryAudio(entryId: JournalId, questionId: JournalId) = question(entryId, questionId)
 }

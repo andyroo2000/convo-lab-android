@@ -19,6 +19,7 @@ import com.cdcg.convolab.typing.TestOutput
 import com.cdcg.convolab.ui.ConvoLabTheme
 import com.cdcg.convolab.ui.AccountMenu
 import com.cdcg.convolab.ui.LocalTutorPicker
+import com.cdcg.convolab.ui.TutorMenu
 import androidx.compose.runtime.CompositionLocalProvider
 import com.cdcg.convolab.ui.JournalBrand
 import kotlinx.coroutines.*
@@ -40,8 +41,9 @@ class TutorUiTest {
             ConvoLabTheme {
                 Column(Modifier.fillMaxSize().background(JournalBrand.Paper).safeDrawingPadding()
                     .verticalScroll(rememberScrollState()).padding(20.dp)) {
-                    CompositionLocalProvider(LocalTutorPicker provides { controller.showPicker() }) { AccountMenu("Naomi", {}, null) }
+                    CompositionLocalProvider(LocalTutorPicker provides TutorMenu(state.picker, controller.picker::show)) { AccountMenu("Naomi", {}, null) }
                     TutorCard(TutorPresentation(state, controller))
+                    if (state.picker.visible) TutorPicker(TutorPresentation(state, controller))
                 }
             }
         }
@@ -53,13 +55,26 @@ class TutorUiTest {
         compose.onNodeWithText("What did you do today?").assertIsDisplayed()
         capture("tutor-question.png")
         compose.onNodeWithContentDescription("Account menu").performClick()
-        compose.onNodeWithText("Choose your tutor").performClick()
-        compose.waitUntil(5_000) { controller.state.value.preferences != null && !controller.state.value.busy }
+        compose.onNodeWithText("Tutor preferences").performClick()
+        compose.waitUntil(5_000) { controller.state.value.picker.preferences != null && !controller.state.value.picker.loading }
         compose.onNodeWithContentDescription("Hana").assertIsDisplayed()
         capture("tutor-picker.png")
         compose.onNodeWithContentDescription("Ren").performClick()
-        compose.waitUntil(5_000) { !controller.state.value.choosing && !controller.state.value.busy }
-        assertEquals("ren", controller.state.value.preferences?.selectedId)
+        compose.onNodeWithText("Balanced").assertIsSelected()
+        compose.onNodeWithText("Thorough").performScrollTo().performClick()
+        compose.waitUntil(5_000) { !controller.state.value.picker.saving }
+        compose.onNodeWithText("Thorough").assertIsSelected()
+        compose.onNodeWithContentDescription("Ren").assertIsSelected()
+        assertEquals("ren", controller.state.value.picker.preferences?.selectedId)
+        capture("tutor-thorough.png")
+        compose.onNodeWithContentDescription("Close Tutor preferences").performScrollTo().performClick()
+        compose.onNodeWithText("Tutor preferences").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Account menu").performClick()
+        compose.onNodeWithText("Ren · Thorough").assertIsDisplayed()
+        capture("tutor-menu.png")
+        compose.onNodeWithText("Tutor preferences").performClick()
+        compose.onNodeWithText("Thorough").assertIsSelected()
+        compose.onNodeWithContentDescription("Close Tutor preferences").performClick()
         compose.onNodeWithContentDescription("Hana, your tutor").assertIsDisplayed()
         capture("tutor-preference-changed.png")
     }
