@@ -14,7 +14,7 @@ internal fun PracticeState.preparation(): Preparation? {
     if (!busy || statusError != null) return null
     if (draft.pending?.action == "select") return Preparation.Lesson
     if (session == null) return Preparation.Topics
-    if (draft.pending?.action == "next" && session.progress.hasNextPoint) return Preparation.Lesson
+    if (history.isNotEmpty()) return null
     return session.preparationForStep()
 }
 
@@ -33,12 +33,12 @@ internal fun PracticePreparing(preparation: Preparation, portraits: PracticePort
     }
 }
 
-internal class PracticePresentation(val state: PracticeState, val active: PracticeExchange?, val intro: Intro) {
+internal class PracticePresentation(val state: PracticeState, val active: PracticeExchange?, val intro: Introduction) {
     private val progress = state.session?.progress
     val phase = progress?.phase
     val preparing = state.preparation()
-    val enabled: Boolean get() = active == null && intro == Intro.Ready && !state.busy && state.statusError == null
+    val enabled: Boolean get() = active == null && intro.settled && !state.busy && state.statusError == null
     val showStart: Boolean get() = phase == "explanation" && enabled && !state.asking
     val opensAtTop: Boolean get() = preparing != null || phase in listOf("topics", "complete") ||
-        (phase == "explanation" && progress?.turns.isNullOrEmpty())
+        (phase == "explanation" && state.history.isEmpty() && progress?.turns.isNullOrEmpty())
 }
