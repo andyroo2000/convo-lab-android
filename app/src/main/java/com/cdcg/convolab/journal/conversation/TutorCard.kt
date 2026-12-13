@@ -13,8 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -34,19 +32,16 @@ fun TutorCard(presentation: TutorPresentation) {
     val state = presentation.state
     val question = state.question
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (question?.tutor == null && state.preferences != null) JournalCard {
-            Text("Choose your tutor", fontFamily = JournalBrand.Serif, fontSize = 30.sp)
-            TutorChoices(presentation)
+        if (question != null && question.tutor == null) {
+            Text("Choose a tutor in the Journal menu to continue.", fontFamily = JournalBrand.Serif)
         }
         if (question != null) TeacherQuestion(question, state.source?.entryId)
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        state.notice?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-        state.error?.takeUnless { state.choosing }?.let {
+        state.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            TextButton(onClick = presentation.controller::retry, enabled = !state.busy) { Text("Retry tutor") }
+            TextButton(onClick = presentation.controller::reload, enabled = !state.busy) { Text("Retry tutor") }
         }
     }
-    if (state.choosing && question?.tutor != null) TutorPicker(presentation)
 }
 
 @Composable
@@ -80,30 +75,4 @@ fun TutorPortrait(tutor: Tutor, modifier: Modifier = Modifier) {
     }
     if (artwork != null) Image(painterResource(artwork), "${tutor.name}, your tutor", modifier.clip(CircleShape))
     else Box(modifier.background(Color(0xFFE4EFFC), CircleShape), contentAlignment = Alignment.Center) { Text(tutor.name, color = JournalBrand.Ink) }
-}
-
-@Composable
-fun TutorPicker(presentation: TutorPresentation) {
-    val state = presentation.state
-    JournalSheet("Choose your tutor", presentation.controller::dismissPicker) {
-        TutorChoices(presentation)
-        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        state.error?.let {
-            Text(it, color = JournalStyle.Red)
-            JournalDraftButton("Retry tutor", presentation.controller::retry, style = DraftButtonStyle(enabled = !state.busy))
-        }
-    }
-}
-
-@Composable
-private fun TutorChoices(presentation: TutorPresentation) {
-    val state = presentation.state
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        state.preferences?.tutors?.forEach { tutor ->
-            JournalAvatarChoice(state.preferences.selectedId == tutor.id, tutor.name, !state.busy,
-                Modifier.weight(1f), { presentation.controller.choose(tutor) }) {
-                TutorPortrait(tutor, Modifier.size(80.dp).clearAndSetSemantics {})
-            }
-        }
-    }
 }

@@ -8,8 +8,12 @@ import org.json.JSONObject
 
 class TutorApi(private val api: JournalApi) : TutorGateway {
     override suspend fun preferences() = decode { TutorJson.preferences(api.request(JournalRequest(JournalMethod.GET, "/api/journal/tutor")).getJSONObject("data")) }
-    override suspend fun choose(tutor: Tutor) = decode {
-        TutorJson.preferences(api.request(JournalRequest(JournalMethod.PUT, "/api/journal/tutor", JSONObject().put("tutorId", tutor.id))).getJSONObject("data"))
+    override suspend fun save(edit: TutorEdit) = decode {
+        val body = JSONObject().put(edit.field, edit.value)
+        val data = api.request(JournalRequest(JournalMethod.PUT, "/api/journal/tutor", body)).getJSONObject("data")
+        val key = if (edit is TutorEdit.Teacher) "selectedId" else edit.field
+        if (data.optString(key) != edit.value) throw JSONException("Tutor preference was not acknowledged")
+        TutorJson.preferences(data)
     }
     override suspend fun prepare(source: QuestionSource) = decode {
         val body = JSONObject().put("analysisId", source.analysisId.value).put("replyId", source.replyId?.value ?: JSONObject.NULL)
@@ -34,6 +38,8 @@ object TutorJson {
         json.optJSONObject("audio")?.nullableString("status"), json.optJSONObject("audio")?.nullableString("error"))
     fun preferences(json: JSONObject): TutorPreferences {
         val tutors = json.getJSONArray("tutors")
-        return TutorPreferences(json.nullableString("selectedId"), (0 until tutors.length()).map { tutor(tutors.getJSONObject(it)) })
+        val level = json.nullableString("feedbackLevel")
+        return TutorPreferences(json.nullableString("selectedId"), (0 until tutors.length()).map { tutor(tutors.getJSONObject(it)) },
+            FeedbackLevel.entries.firstOrNull { it.wire == level } ?: FeedbackLevel.Balanced)
     }
 }

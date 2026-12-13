@@ -18,6 +18,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.cdcg.convolab.journal.feedback.*
+import com.cdcg.convolab.journal.conversation.TutorPickerState
 import com.cdcg.convolab.journal.appearance.*
 import com.cdcg.convolab.typing.TestOutput
 import org.junit.Assert.*
@@ -76,12 +77,12 @@ class JournalVisualParityTest {
         compose.setContent {
             ConvoLabTheme { Box(Modifier.fillMaxSize().background(JournalBrand.Green).safeDrawingPadding().padding(20.dp)) {
                 Box(Modifier.align(androidx.compose.ui.Alignment.TopEnd)) {
-                    CompositionLocalProvider(LocalTutorPicker provides {}) { AccountMenu("Naomi", {}, null, {}) }
+                    CompositionLocalProvider(LocalTutorPicker provides TutorMenu(TutorPickerState()) {}) { AccountMenu("Naomi", {}, null, {}) }
                 }
             } }
         }
         compose.onNodeWithContentDescription("Account menu").performClick()
-        compose.onNodeWithText("Choose your tutor").assertIsDisplayed()
+        compose.onNodeWithText("Tutor preferences").assertIsDisplayed()
         compose.onNodeWithText("Settings").assertIsDisplayed()
         capture("parity-account-menu.png")
         compose.onNodeWithText("Appearance").performClick()

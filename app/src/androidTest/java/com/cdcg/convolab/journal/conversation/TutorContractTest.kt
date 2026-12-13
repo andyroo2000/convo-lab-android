@@ -40,12 +40,36 @@ class TutorContractTest {
         val api = TutorApi(JournalApi(transport, session) { session })
         val preferences = api.preferences()
         assertEquals(2, preferences.tutors.size)
-        api.choose(preferences.tutors.last())
+        assertEquals(FeedbackLevel.Balanced, preferences.feedbackLevel)
+        api.save(TutorEdit.Teacher(preferences.tutors.last()))
+        assertEquals(1, JSONObject(transport.body!!).length())
         assertEquals("PUT", transport.method)
         assertEquals("ren", JSONObject(transport.body!!).getString("tutorId"))
         val raw = JSONObject().put("id", analysis.value).put("sourceVersion", 1).put("status", "ready")
             .put("updatedAt", "updated").put("currentReply", JSONObject().put("id", reply.value.uppercase()))
         assertEquals(reply.value, FeedbackJson.analysis(raw).currentReplyId)
+    }
+
+    @Test fun missingFeedbackInAnUpdateIsNotASuccessfulSave() = runBlocking {
+        val transport = TutorTransport().apply { ignoreLevel = true }
+        val api = TutorApi(JournalApi(transport, session) { session })
+        val failure = runCatching { api.save(TutorEdit.Feedback(FeedbackLevel.Thorough)) }.exceptionOrNull()
+        assertTrue(failure is JournalResponseFailure)
+    }
+
+    @Test fun feedbackUpdatesSendExactlyOneFieldAndPreserveTheTutor() = runBlocking {
+        val transport = TutorTransport()
+        val api = TutorApi(JournalApi(transport, session) { session })
+        for (level in FeedbackLevel.entries) {
+            val response = api.save(TutorEdit.Feedback(level))
+            assertEquals("/api/journal/tutor", transport.path)
+            assertEquals("PUT", transport.method)
+            assertEquals(1, JSONObject(transport.body!!).length())
+            assertEquals(level.wire, JSONObject(transport.body!!).getString("feedbackLevel"))
+            assertEquals("hana", response.selectedId)
+            assertEquals(level, response.feedbackLevel)
+            assertEquals(level, api.preferences().feedbackLevel)
+        }
     }
 }
 
@@ -55,11 +79,18 @@ internal class TutorTransport : ApiTransport {
     var body: String? = null
     private val questionId = JournalIds.newId()
     private var selected = "hana"
+    private var level: String? = null
+    var ignoreLevel = false
     override suspend fun request(method: String, path: String, token: String?, body: String?): String {
         this.method = method; this.path = path; this.body = body
         return if (path == "/api/journal/tutor") {
-            if (method == "PUT") selected = JSONObject(body!!).getString("tutorId")
-            """{"data":{"selectedId":"$selected","tutors":[$hana,$ren]}}"""
+            if (method == "PUT") {
+                val patch = JSONObject(body!!)
+                if (patch.has("tutorId")) selected = patch.getString("tutorId")
+                if (!ignoreLevel && patch.has("feedbackLevel")) level = patch.getString("feedbackLevel")
+            }
+            val data = JSONObject("""{"selectedId":"$selected","tutors":[$hana,$ren]}""").put("feedbackLevel", level)
+            JSONObject().put("data", data).toString()
         } else """{"data":{"id":"$questionId","text":"今日は何をしましたか。","reading":"今日[きょう]は何[なに]をしましたか。","translation":"What did you do today?","tutor":$hana,"audio":{"status":"processing","error":null}}}"""
     }
     private val hana = """{"id":"hana","name":"Hana","gender":"F","avatar":"hana-v1","avatarUrl":"/api/journal/avatars/professor-female-v2"}"""
