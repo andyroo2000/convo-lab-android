@@ -115,6 +115,53 @@ class TutorControllerTest {
         assertEquals(api.ren, controller.state.value.question?.tutor)
         assertEquals(2, api.prepared)
     }
+
+    @Test fun aTeacherSaveSupersedesAnInFlightUnassignedQuestion() = runTest {
+        val api = TutorFixture()
+        val late = CompletableDeferred<TutorQuestion>()
+        api.prepareResult = { withContext(NonCancellable) { late.await() } }
+        val controller = TutorController(api, backgroundScope)
+        controller.open(source)
+        controller.picker.show()
+        runCurrent()
+        assertTrue(controller.state.value.busy)
+        api.prepareResult = { api.sample.copy(tutor = api.ren) }
+        controller.picker.save(TutorEdit.Teacher(api.ren))
+        runCurrent()
+        assertEquals(api.ren, controller.state.value.question?.tutor)
+        late.complete(api.sample.copy(tutor = null))
+        runCurrent()
+        assertEquals(api.ren, controller.state.value.question?.tutor)
+        assertEquals(2, api.prepared)
+        assertFalse(controller.state.value.busy)
+    }
+
+    @Test fun anInterruptedWorkerLeavesTheLatestPreferencesRetryable() = runTest {
+        val api = TutorFixture()
+        val controller = TutorController(api, backgroundScope)
+        val editor = controller.picker
+        editor.show()
+        runCurrent()
+        val original = api.saveResult
+        api.saveResult = { throw CancellationException("interrupted request") }
+        editor.save(TutorEdit.Feedback(FeedbackLevel.Gentle))
+        editor.save(TutorEdit.Teacher(api.ren))
+        editor.save(TutorEdit.Feedback(FeedbackLevel.Thorough))
+        runCurrent()
+        assertFalse(controller.state.value.picker.saving)
+        assertNotNull(controller.state.value.picker.error)
+        assertEquals("Hana · Balanced", controller.state.value.picker.preferences?.summary)
+        api.saveResult = original
+        editor.retry()
+        runCurrent()
+        assertNull(controller.state.value.picker.error)
+        assertEquals("Ren · Thorough", controller.state.value.picker.preferences?.summary)
+        assertEquals(3, api.edits.size)
+        editor.save(TutorEdit.Feedback(FeedbackLevel.Gentle))
+        runCurrent()
+        assertEquals("Ren · Gentle", controller.state.value.picker.preferences?.summary)
+    }
+
     @Test fun waitingPortraitLoadsWithoutOpeningThePickerOrPreparingAQuestion() = runTest {
         val api = TutorFixture()
         val controller = TutorController(api, backgroundScope)

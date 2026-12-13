@@ -45,8 +45,9 @@ class TutorController(private val api: TutorGateway, private val scope: Coroutin
 
     fun reload() {
         val source = state.value.source ?: return
-        if (state.value.busy) return
-        val epoch = generation
+        // A saved teacher can supersede a still-running prepare for the same entry.
+        val epoch = ++generation
+        work?.cancel()
         mutableState.update { it.copy(busy = true, error = null) }
         work = scope.launch {
             try {

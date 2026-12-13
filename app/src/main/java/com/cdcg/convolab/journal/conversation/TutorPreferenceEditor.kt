@@ -41,17 +41,18 @@ class TutorPreferenceEditor(
         if (pending.isNotEmpty() || failed.isNotEmpty()) return
         val request = ++revision
         update { it.copy(loading = true, error = null) }
-        scope.launch {
-            try {
-                val preferences = api.preferences()
-                if (request == revision) {
-                    confirm(preferences)
-                    update { it.copy(preferences = preferences, loading = false) }
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) {
-                if (request == revision) update { it.copy(loading = false, error = failure.userMessage()) }
-            }
+        scope.launch { fetchPreferences(request) }
+    }
+
+    private suspend fun fetchPreferences(request: Long) {
+        try {
+            val preferences = api.preferences()
+            if (request != revision) return
+            confirm(preferences)
+            update { it.copy(preferences = preferences, loading = false) }
+        } catch (failure: Exception) {
+            if (request == revision) update { it.copy(loading = false, error = failure.userMessage()) }
+            if (failure is CancellationException) throw failure
         }
     }
 
@@ -67,8 +68,18 @@ class TutorPreferenceEditor(
         failed.remove(edit.field)
         pending.addLast(edit)
         preview()
-        if (pending.size == 1) scope.launch {
+        if (pending.size == 1) scope.launch { drain() }
+    }
+
+    private suspend fun drain() {
+        try {
             while (pending.isNotEmpty()) submit(pending.first())
+        } catch (cancelled: CancellationException) {
+            // Keep the last intent for each field retryable even if a child request was cancelled.
+            pending.forEach { failed[it.field] = it }
+            pending.clear()
+            preview()
+            throw cancelled
         }
     }
 
