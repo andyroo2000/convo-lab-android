@@ -181,7 +181,7 @@ class PracticeControllerTest {
         assertTrue(controller.state.value.inLesson)
     }
 
-    @Test fun onlyAdvancingToAnotherSelectedPointShowsLessonPreparation() {
+    @Test fun advancingKeepsTheCurrentTranscriptUntilTheServerConfirmsTheNextPoint() {
         val gateway = PracticeFakeGateway()
         val request = PracticeRequest("next", 1, "next")
         fun advancing(ids: List<String>): PracticeState {
@@ -190,7 +190,7 @@ class PracticeControllerTest {
             return PracticeState(session = session, sending = true, draft = PracticeDraft(pending = request))
         }
         assertNull(advancing(listOf("second")).preparation())
-        assertEquals(Preparation.Lesson, advancing(listOf("first", "second")).preparation())
+        assertNull(advancing(listOf("first", "second")).preparation())
     }
 
     @Test fun leavingDuringSelectionDoesNotReopenWhenTheServerResponds() = runTest {

@@ -49,9 +49,7 @@ internal class PracticeExchange(state: PracticeState, action: String, val scroll
     private val history = state.session?.progress?.turns.orEmpty().mapTo(mutableSetOf()) { it.id }
     val answering = action == "answer"
     private val submitted = state.reply.takeIf { answering || action == "message" }
-    // Ready replaces the full explanation. Do not reserve its old scroll offset
-    // in the shorter exercise, or the first prompt could start above the viewport.
-    private val start = if (action == "ready") 0 else scroll.value
+    private val start = scroll.value
     val outgoing = Animatable(if (submitted != null) 0f else 1f)
     var arrived by mutableStateOf(submitted == null)
         private set

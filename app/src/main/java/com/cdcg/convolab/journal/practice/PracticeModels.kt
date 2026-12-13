@@ -26,7 +26,8 @@ data class PracticePortraits(val tutor: Tutor? = null, val narrator: NarrationVo
 data class PracticeDraft(val pending: PracticeRequest? = null, val replies: Map<String, String> = emptyMap())
 data class PracticeState(val source: PracticeSource? = null, val session: PracticeSession? = null, val sending: Boolean = false,
     val error: String? = null, val selected: Set<String> = emptySet(), val inLesson: Boolean = false,
-    val asking: Boolean = false, val draft: PracticeDraft = PracticeDraft(), val portraits: PracticePortraits = PracticePortraits()) {
+    val asking: Boolean = false, val draft: PracticeDraft = PracticeDraft(), val portraits: PracticePortraits = PracticePortraits(),
+    val history: List<PracticeProgress> = emptyList()) {
     val busy: Boolean get() = sending || session?.busy == true || draft.pending != null
     val step: String get() = "${session?.progress?.topicIndex ?: 0}:${session?.progress?.turns?.lastOrNull { it.kind == "question" }?.id ?: "teaching"}:$asking"
     val showsComposer: Boolean get() = (asking || session?.progress?.hasQuestion == true) && session?.pendingText == null

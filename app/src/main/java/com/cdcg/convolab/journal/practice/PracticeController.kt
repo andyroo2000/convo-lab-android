@@ -135,8 +135,8 @@ class PracticeController(private val api: PracticeGateway, private val storage: 
         catch (_: Exception) { /* Preserve the original rejection and the editable answer. */ }
     }
     private fun accept(value: PracticeSession) {
-        mutableState.update { if (value.version < (it.session?.version ?: 0)) it else it.copy(session = value) }
-        if (value.busy && state.value.inLesson) startPolling()
+        val updated = mutableState.updateAndGet { it.acceptSession(value) }
+        if (updated.session?.busy == true && updated.inLesson) startPolling()
     }
     private fun startPolling() {
         if (polling?.isActive == true) return

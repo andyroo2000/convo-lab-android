@@ -25,14 +25,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.cdcg.convolab.journal.input.*
 import com.cdcg.convolab.ui.JournalBrand
-import com.cdcg.convolab.ui.JournalBubbles
 
 @Composable
 fun PracticeScreen(state: PracticeState, controller: PracticeController, contents: () -> Unit = {}, menu: NotebookMenu = {}) {
     val input = remember { JournalInputHost() }
     val scroll = rememberScrollState()
     val delivery = remember(controller) { PracticeDelivery(scroll) }
-    val view = PracticePresentation(state, delivery.current(state), rememberIntroduction(state.session))
+    val view = PracticePresentation(state, delivery.current(state), rememberIntroduction(state))
     LaunchedEffect(view.phase, view.preparing) {
         if (view.opensAtTop) scroll.scrollTo(0)
     }
@@ -58,7 +57,7 @@ fun PracticeScreen(state: PracticeState, controller: PracticeController, content
                 }
                 if (view.phase != "complete") PracticeLessonHeader(view, scroll, back, navigate)
                 PracticeLog(view, controller, delivery, scroll)
-                if (view.preparing == null) PracticeDock(state, controller, delivery, view.active)
+                if (view.preparing == null && view.intro.settled) PracticeDock(state, controller, delivery, view.active)
                 JournalInputDock(compact = true)
             }
         }
@@ -81,7 +80,7 @@ private fun ColumnScope.PracticeLog(view: PracticePresentation, controller: Prac
             .verticalScroll(scroll).heightIn(min = minimum).padding(horizontal = 18.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)) {
             PracticeTitle(view.phase)
-            PracticeLessonContent(view, controller, delivery)
+            PracticeLessonContent(view, controller, delivery, scroll)
         }
         if (view.showJump) LatestMessage(scroll)
     }
@@ -98,7 +97,7 @@ private fun PracticeTitle(phase: String?) {
 }
 
 private val PracticePresentation.showJump: Boolean
-    get() = active == null && preparing == null && phase in listOf("exercise", "feedback")
+    get() = active == null && preparing == null && intro.settled && phase in listOf("explanation", "exercise", "feedback")
 
 @Composable
 private fun BoxScope.LatestMessage(scroll: ScrollState) {
@@ -133,15 +132,18 @@ private fun FollowComposer(scroll: ScrollState, asking: Boolean) {
 }
 
 @Composable
-private fun ColumnScope.PracticeLessonContent(view: PracticePresentation, controller: PracticeController, delivery: PracticeDelivery) {
+private fun ColumnScope.PracticeLessonContent(
+    view: PracticePresentation, controller: PracticeController, delivery: PracticeDelivery, scroll: ScrollState
+) {
     val state = view.state
     val preparing = view.preparing
     if (preparing != null) {
         PracticePreparing(preparing, state.portraits)
         return
     }
-    PracticePhase(view, controller, delivery.viewportTop)
-    if (view.active == null) PracticeStatus(state, controller)
+    PracticePhase(view, controller, delivery, scroll)
+    if (view.active == null && view.intro.settled) PracticeStatus(state, controller)
+    if (view.intro in listOf(Introduction.TypingPrompt, Introduction.Prompt)) Spacer(Modifier.height(48.dp))
     if (view.showStart) {
         Box(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally)) {
             PracticeButton("Start exercise") { delivery.send(state, controller, "ready") }
@@ -150,13 +152,13 @@ private fun ColumnScope.PracticeLessonContent(view: PracticePresentation, contro
 }
 
 @Composable
-private fun PracticePhase(view: PracticePresentation, controller: PracticeController, viewportTop: Float) {
+private fun PracticePhase(view: PracticePresentation, controller: PracticeController, delivery: PracticeDelivery, scroll: ScrollState) {
     val state = view.state
     val session = state.session ?: return
     if (view.phase == "complete" && view.active == null) { PracticeCompletion(state, controller); return }
     if (state.showsTopics) PracticeTopics(state, controller)
-    if (view.phase == "explanation") PracticeExplanation(state, view.intro)
-    PracticeTranscript(state, session, view.active, viewportTop)
+    PracticePoints(view, session.progress, delivery, scroll)
+    PracticeTranscript(state, session, view.active, delivery.viewportTop)
 }
 
 @Composable
@@ -171,15 +173,4 @@ private fun PracticeCompletion(state: PracticeState, controller: PracticeControl
         PracticeButton("Back to Journal") { controller.page(false) }
         PracticeButton("Practice again", enabled = !state.busy, secondary = true) { controller.send("restart") }
     }
-}
-
-@Composable
-private fun PracticeExplanation(state: PracticeState, intro: Intro) {
-    val teaching = state.session?.progress?.lesson?.teaching ?: return
-    Surface(color = PracticeColors.Green, border = JournalBubbles.Learner, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            PracticeText(teaching.title); PracticeText(teaching.explanation); PracticeExamples(teaching.examples)
-        }
-    }
-    PracticeCheckIn(state.portraits, intro)
 }
