@@ -14,6 +14,7 @@ import java.io.IOException
 /** Small account-owned display choices; its parent scope joins pending writes before cleanup. */
 class JournalViewPreferences(root: File, accountId: Long, private val scope: CoroutineScope) {
     init { require(accountId > 0) }
+    internal val introKey = "intro-$accountId"
     private val directory = File(root, "journal-preferences/$accountId")
     private val file = AtomicFile(File(directory, "versions.json"))
     private val mutable = MutableStateFlow<Map<String, Boolean>>(emptyMap())

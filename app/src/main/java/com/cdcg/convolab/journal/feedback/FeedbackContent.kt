@@ -65,6 +65,7 @@ private fun FeedbackDocument(presentation: FeedbackPresentation, analysis: Analy
     val choose: (Boolean) -> Unit = { fallback = it; if (entryId.isNotEmpty()) preferences?.select(entryId, it) }
     Column {
         FeedbackToolbar(final, choose, presentation, analysis)
+        FirstFeedback(presentation, analysis)
         if (final) FinalAudio(presentation, analysis, header = true)
         FeedbackPaper(presentation, analysis, final)
     }
