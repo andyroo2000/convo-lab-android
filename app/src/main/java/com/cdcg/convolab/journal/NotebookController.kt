@@ -170,7 +170,7 @@ class NotebookController(private val repository: JournalRepository, private val 
         beforeDelete(JournalId(id))
         val record = repository.record(JournalId(id))
         if (record != null) {
-            try { repository.delete(JournalId(id)) }
+            try { repository.delete(selected) }
             finally {
                 val pending = repository.record(JournalId(id))?.pendingDelete ?: false
                 if (state.value.draft.id == id) mutableState.update { it.copy(pendingDelete = pending) }
@@ -196,7 +196,7 @@ class NotebookController(private val repository: JournalRepository, private val 
         }
         val current = repository.record(draft.key)
         check(current?.entry == null) { "A saved entry cannot be empty. Keep writing or delete the entry." }
-        if (current != null) repository.delete(draft.key)
+        if (current != null) repository.delete(draft)
     }
 
     private suspend fun saveOrQueue(draft: JournalDraft) {

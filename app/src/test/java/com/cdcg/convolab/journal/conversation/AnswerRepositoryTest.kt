@@ -53,10 +53,10 @@ class AnswerRepositoryTest {
         val repository = JournalRepository(api, storage, StandardTestDispatcher(testScheduler))
         val answer = repository.answerDraft(root, origin).editableDraft().edited("残してください。")
         repository.edit(answer)
-        try { repository.delete(JournalId(root.id)); fail("Must preserve the unsent answer") } catch (_: IllegalStateException) { }
+        try { repository.delete(JournalDraft.from(root)); fail("Must preserve the unsent answer") } catch (_: IllegalStateException) { }
         assertEquals(0, api.deletions)
         repository.edit(answer.edited(""))
-        repository.delete(JournalId(root.id))
+        repository.delete(JournalDraft.from(root))
         assertEquals(1, api.deletions)
         assertTrue(storage.records.isEmpty())
     }

@@ -46,7 +46,7 @@ class JournalArchiveRefreshTest {
         api.page = JournalPage(listOf(first), null)
         val repository = JournalRepository(api, memory, StandardTestDispatcher(testScheduler), index)
         repository.refresh()
-        repository.delete(JournalId(first.id))
+        repository.delete(JournalDraft.from(first))
         assertTrue(index.read()!!.entryIds.isEmpty())
         assertNull(repository.record(JournalId(first.id)))
         api.offline = true
