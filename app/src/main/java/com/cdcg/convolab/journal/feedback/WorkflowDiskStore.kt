@@ -29,6 +29,8 @@ class WorkflowDiskStore(noBackupDirectory: File, accountId: Long) : WorkflowStor
             json.optJSONObject("pendingAnswer")?.let { ClarificationAnswer(it.getString("clarificationId"), it.getString("questionId"), it.getString("text")) },
             json.getBoolean("submissionRequested"), json.optJSONObject("pendingFinalEdit")?.let {
                 FinalEdit(it.getString("analysisId"), it.getInt("expectedRevision"), it.getString("text"))
+            }, json.optJSONObject("customAnswer")?.let {
+                ClarificationAnswer(it.getString("clarificationId"), it.getString("questionId"), it.getString("text"))
             })
     }
 
@@ -68,6 +70,8 @@ class WorkflowDiskStore(noBackupDirectory: File, accountId: Long) : WorkflowStor
         .put("entryId", snapshot.entryId.value).put("sourceVersion", snapshot.sourceVersion)
         .put("clarification", snapshot.clarification?.let { JSONObject(it.encoded) } ?: JSONObject.NULL)
         .put("analysis", snapshot.analysis?.let { JSONObject(it.encoded) } ?: JSONObject.NULL)
+        .put("customAnswer", snapshot.customAnswer?.let { JSONObject().put("clarificationId", it.clarificationId)
+            .put("questionId", it.questionId).put("text", it.text) } ?: JSONObject.NULL)
         .put("pendingAnswer", snapshot.pendingAnswer?.let { JSONObject().put("clarificationId", it.clarificationId)
             .put("questionId", it.questionId).put("text", it.text) } ?: JSONObject.NULL)
         .put("submissionRequested", snapshot.submissionRequested)

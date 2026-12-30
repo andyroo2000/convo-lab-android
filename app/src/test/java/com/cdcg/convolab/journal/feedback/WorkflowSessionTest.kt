@@ -32,6 +32,44 @@ class WorkflowSessionTest {
     private fun analysis(text: String = "今日は晴れでした。") = Analysis(analysisId, 1, WorkStatus.Ready,
         null, null, CorrectedDocument(text, text), 1, null, "updated", "{}")
 
+    @Test fun backAndReopenRestoreOnlyUnsentTextWithoutSubmitting() = runTest {
+        val storage = MemoryWorkflow()
+        val api = FakeFeedback().apply { startResult = { clarification(WorkStatus.Waiting) } }
+        val controller = WorkflowController(WorkflowAccess(api, storage, StandardTestDispatcher(testScheduler)), backgroundScope)
+        controller.submit(entry)
+        runCurrent()
+        controller.changeAnswer("途中")
+        controller.changeAnswer("途中です")
+        controller.cancel()
+        controller.open(entry)
+        runCurrent()
+        assertEquals("途中です", controller.state.value.snapshot?.customAnswer?.text)
+        assertTrue(api.answers.isEmpty())
+        controller.answer("A")
+        runCurrent()
+        assertNull(storage.record?.customAnswer)
+        assertEquals("A", storage.record?.pendingAnswer?.text)
+    }
+
+    @Test fun interruptedFinalRetainsOriginalRevisionWithoutSending() = runTest {
+        val storage = MemoryWorkflow()
+        val api = FakeFeedback().apply { analysisResult = { AnalysisResponse(it, analysis()) } }
+        val controller = WorkflowController(WorkflowAccess(api, storage, StandardTestDispatcher(testScheduler)), backgroundScope)
+        controller.open(entry)
+        runCurrent()
+        controller.beginFinalEdit()
+        controller.changeFinalText("書きかけ")
+        controller.cancel()
+        api.analysisResult = { AnalysisResponse(it, analysis().copy(replyRevision = 3)) }
+        controller.open(entry)
+        runCurrent()
+        assertEquals(FinalEdit(analysisId, 1, "書きかけ"), controller.state.value.finalEdit)
+        assertTrue(api.edits.isEmpty())
+        controller.dismissFinalEdit()
+        runCurrent()
+        assertNull(storage.record?.pendingFinalEdit)
+    }
+
     @Test fun missingEntryPreservesCachedFeedbackAndNeverEnablesConversation() = runTest {
         val snapshot = WorkflowSnapshot(JournalId(entry.id), entry.version, analysis = analysis(),
             pendingFinalEdit = FinalEdit(analysisId, 1, "保存する修正。"))

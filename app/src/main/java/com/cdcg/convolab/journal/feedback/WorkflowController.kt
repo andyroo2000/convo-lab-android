@@ -29,6 +29,7 @@ class WorkflowController(private val access: WorkflowAccess, private val scope: 
     private var generation = 0L
     private var requestedSubmission = false
     private var work: Job? = null
+    private var writing: Job? = null
     private var session: WorkflowSession? = null
 
     fun open(entry: JournalEntry) = replace(entry, submit = false)
@@ -60,6 +61,27 @@ class WorkflowController(private val access: WorkflowAccess, private val scope: 
         session.answer(text)
     }
 
+    fun changeAnswer(text: String) = preserve { it.keepAnswer(text) }
+
+    private fun preserve(save: suspend (WorkflowSession) -> Unit) {
+        if (state.value.busy) return
+        val current = session ?: return
+        val epoch = generation
+        val previous = writing
+        writing = scope.launch {
+            previous?.join()
+            try {
+                save(current)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (generation == epoch) mutableState.update {
+                    it.copy(error = "Could not save on this device. Copy your writing before leaving.")
+                }
+            }
+        }
+    }
+
     fun beginFinalEdit() {
         val analysis = state.value.snapshot?.analysis ?: return
         val text = analysis.finalText ?: return
@@ -72,7 +94,9 @@ class WorkflowController(private val access: WorkflowAccess, private val scope: 
             mutableState.update { it.copy(error = "Use up to 30,000 characters without null characters. Your previous text is kept.") }
             return
         }
-        mutableState.update { it.copy(finalEdit = it.finalEdit?.copy(text = text), error = null) }
+        val edit = state.value.finalEdit?.copy(text = text) ?: return
+        mutableState.update { it.copy(finalEdit = edit, error = null) }
+        preserve { it.keepFinal(edit) }
     }
 
     fun dismissFinalEdit() {
@@ -101,6 +125,7 @@ class WorkflowController(private val access: WorkflowAccess, private val scope: 
         mutableState.value = WorkflowState(entry = entry, busy = true)
         work = scope.launch {
             previous?.join()
+            writing?.join()
             val current = WorkflowSession(entry, access) { snapshot ->
                 if (generation == epoch) mutableState.update { it.copy(snapshot = snapshot, finalEdit = it.finalEdit ?: snapshot.pendingFinalEdit) }
             }
@@ -115,7 +140,7 @@ class WorkflowController(private val access: WorkflowAccess, private val scope: 
         val current = session ?: return
         val epoch = generation
         mutableState.update { it.copy(busy = true, error = null) }
-        work = scope.launch { run(epoch) { action(current) } }
+        work = scope.launch { run(epoch) { writing?.join(); action(current) } }
     }
 
     private suspend fun run(epoch: Long, action: suspend () -> Unit) {
