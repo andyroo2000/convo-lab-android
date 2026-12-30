@@ -23,7 +23,7 @@ fun CloseDraftSheet(state: NotebookState, controller: NotebookController) {
     if (confirmingDelete) {
         val record = state.records.firstOrNull { it.id == state.draft.id } ?: JournalRecord(draft = state.draft)
         DeleteEntryDialog(record, { confirmingDelete = false }, !state.busy) {
-            controller.delete(state.draft)
+            controller.delete(record.editableDraft())
             confirmingDelete = false
         }
     }
@@ -46,7 +46,7 @@ fun RenameEntryDialog(record: JournalRecord, dismiss: () -> Unit, enabled: Boole
 @Composable
 fun DeleteEntryDialog(record: JournalRecord, dismiss: () -> Unit, enabled: Boolean, delete: () -> Unit) {
     JournalSheet("Delete this entry?", dismiss) {
-        Text("This entry will be permanently deleted. You can’t undo this action.")
+        Text("Deleting this entry removes it and all its replies from every device. You can’t undo this action.")
         Surface(color = Color.White, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, JournalStyle.Border)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(record.displayTitle(), style = LocalJournalTypography.current.style)

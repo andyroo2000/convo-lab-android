@@ -115,9 +115,13 @@ class JournalRepository(
         copy
     }
 
-    suspend fun delete(key: JournalId) = saves.withLock {
-        val id = key.value
-        val current = disk { prepareDelete(requireNotNull(storage.read(id))) }
+    suspend fun delete(preview: JournalDraft) = saves.withLock {
+        val id = preview.id
+        val current = disk {
+            val record = requireNotNull(storage.read(id))
+            record.verifyDeletePreview(preview)
+            prepareDelete(record)
+        }
         deleteRequest(current)
         disk {
             val children = storage.load().records.filter { it.rootEntryId == id }
@@ -150,6 +154,15 @@ class JournalRepository(
                 storage.write(latest.copy(pendingDelete = false))
             }
             throw failure
+        }
+    }
+
+    private fun JournalRecord.verifyDeletePreview(preview: JournalDraft) {
+        val visible = editableDraft()
+        val sameText = visible.body == preview.body && visible.title == preview.title && visible.entryDate == preview.entryDate
+        val sameVersion = visible.expectedVersion == preview.expectedVersion && (entry?.version ?: 0) == preview.expectedVersion
+        check(sameText && sameVersion) {
+            "This entry changed. Your writing is kept. Review the latest version before deleting."
         }
     }
 

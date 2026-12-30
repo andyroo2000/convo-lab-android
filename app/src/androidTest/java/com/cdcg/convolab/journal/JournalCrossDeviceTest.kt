@@ -93,10 +93,10 @@ class JournalCrossDeviceTest {
         val repository = repository()
         repository.refresh()
         gateway.offline = true
-        failsOffline { repository.delete(JournalId(original.id)) }
+        failsOffline { repository.delete(JournalDraft.from(original)) }
         assertTrue(repository().record(JournalId(original.id))!!.pendingDelete)
         gateway.offline = false
-        repository().delete(JournalId(original.id))
+        repository().delete(JournalDraft.from(original))
         assertNull(repository().record(JournalId(original.id)))
         assertTrue(server.entries.isEmpty())
     }

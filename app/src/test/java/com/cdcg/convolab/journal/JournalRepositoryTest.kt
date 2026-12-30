@@ -149,19 +149,33 @@ class JournalRepositoryTest {
         assertEquals(1, reopened.record(draft.key)?.draft?.expectedVersion)
     }
 
+    @Test fun deletionCannotUseANewerServerVersionThanTheOfflinePreview() = runTest {
+        val local = draft.copy(expectedVersion = 1)
+        val storage = MemoryJournal().apply { records[draft.id] = JournalRecord(draft = local, syncRejection = 409) }
+        val api = FakeJournal().apply { deleteResult = { fail("Preview did not include remote changes") } }
+        val repository = JournalRepository(api, storage, StandardTestDispatcher(testScheduler))
+        val remote = saved(local).copy(body = "新しい文章。")
+        val preview = repository.accept(remote).editableDraft()
+        try { repository.delete(preview); fail("Expected changed entry") } catch (_: IllegalStateException) { }
+        val record = requireNotNull(repository.record(local.key))
+        assertEquals(local, record.draft)
+        assertEquals(remote, record.entry)
+        assertFalse(record.pendingDelete)
+    }
+
     @Test fun deleteDoesNotDiscardAnUnconfirmedSave() = runTest {
         val storage = MemoryJournal().apply { records[draft.id] = JournalRecord(draft = draft, pendingSave = draft) }
         val repository = JournalRepository(FakeJournal(), storage, StandardTestDispatcher(testScheduler))
-        try { repository.delete(draft.key); fail("Pending save must be reconciled") } catch (_: IllegalStateException) { }
+        try { repository.delete(draft); fail("Pending save must be reconciled") } catch (_: IllegalStateException) { }
         assertNotNull(storage.records[draft.id])
     }
 
     @Test fun failedServerDeletionKeepsLocalEntryAndDraft() = runTest {
-        val storage = MemoryJournal().apply { records[draft.id] = JournalRecord(saved(draft), draft) }
+        val storage = MemoryJournal().apply { records[draft.id] = JournalRecord(saved(draft), draft.copy(expectedVersion = 1)) }
         val api = FakeJournal().apply { deleteResult = { throw IOException("fixture offline") } }
         val repository = JournalRepository(api, storage, StandardTestDispatcher(testScheduler))
-        try { repository.delete(draft.key); fail("Expected offline failure") } catch (_: IOException) { }
-        assertEquals(draft, storage.records[draft.id]?.draft)
+        try { repository.delete(JournalDraft.from(saved(draft))); fail("Expected offline failure") } catch (_: IOException) { }
+        assertEquals(draft.copy(expectedVersion = 1), storage.records[draft.id]?.draft)
     }
 
     @Test fun pendingDeletionRejectsEditsAndRemainsRetryableAfterFailure() = runTest {
@@ -169,14 +183,14 @@ class JournalRepositoryTest {
         val storage = MemoryJournal().apply { records[draft.id] = JournalRecord(saved(draft)) }
         val api = FakeJournal().apply { deleteResult = { response.await() } }
         val repository = JournalRepository(api, storage, StandardTestDispatcher(testScheduler))
-        val deletion = launch { try { repository.delete(draft.key) } catch (_: IOException) { } }
+        val deletion = launch { try { repository.delete(JournalDraft.from(saved(draft))) } catch (_: IOException) { } }
         runCurrent()
         try { repository.edit(draft.edited("new")); fail("Delete must block edits") } catch (_: IllegalStateException) { }
         response.completeExceptionally(IOException("response lost"))
         deletion.join()
         assertTrue(storage.records[draft.id]!!.pendingDelete)
         api.deleteResult = {}
-        repository.delete(draft.key)
+        repository.delete(JournalDraft.from(saved(draft)))
         assertNull(storage.records[draft.id])
     }
 
@@ -188,7 +202,7 @@ class JournalRepositoryTest {
         }
         val api = FakeJournal().apply { deleteResult = { fail("Must not delete server conversation") } }
         val repository = JournalRepository(api, storage, StandardTestDispatcher(testScheduler))
-        try { repository.delete(draft.key); fail("Unsaved replies must be preserved") } catch (_: IllegalStateException) { }
+        try { repository.delete(JournalDraft.from(saved(draft))); fail("Unsaved replies must be preserved") } catch (_: IllegalStateException) { }
         assertFalse(storage.records[draft.id]!!.pendingDelete)
         assertEquals(child, storage.records[child.id]?.draft)
     }
@@ -204,7 +218,7 @@ class JournalRepositoryTest {
     }
 
     @Test fun definitiveRejectionClearsOnlyThePendingOperation() = runTest {
-        val storage = MemoryJournal().apply { records[draft.id] = JournalRecord(saved(draft), draft) }
+        val storage = MemoryJournal().apply { records[draft.id] = JournalRecord(saved(draft), draft.copy(expectedVersion = 1)) }
         val api = FakeJournal().apply {
             saveResult = { throw ApiFailure(409) }
             deleteResult = { throw ApiFailure(409) }
@@ -212,17 +226,17 @@ class JournalRepositoryTest {
         val repository = JournalRepository(api, storage, StandardTestDispatcher(testScheduler))
         try { repository.save(draft.key); fail("Expected conflict") } catch (_: ApiFailure) { }
         assertNull(storage.records[draft.id]?.pendingSave)
-        assertEquals(draft, storage.records[draft.id]?.draft)
-        try { repository.delete(draft.key); fail("Expected conflict") } catch (_: ApiFailure) { }
+        assertEquals(draft.copy(expectedVersion = 1), storage.records[draft.id]?.draft)
+        try { repository.delete(JournalDraft.from(saved(draft))); fail("Expected conflict") } catch (_: ApiFailure) { }
         assertFalse(storage.records[draft.id]!!.pendingDelete)
-        assertEquals(draft, storage.records[draft.id]?.draft)
+        assertEquals(draft.copy(expectedVersion = 1), storage.records[draft.id]?.draft)
     }
 
     @Test fun alreadyMissingServerEntryCompletesLocalDeletion() = runTest {
         val storage = MemoryJournal().apply { records[draft.id] = JournalRecord(saved(draft), pendingDelete = true) }
         val api = FakeJournal().apply { deleteResult = { throw ApiFailure(404) } }
         val repository = JournalRepository(api, storage, StandardTestDispatcher(testScheduler))
-        repository.delete(draft.key)
+        repository.delete(JournalDraft.from(saved(draft)))
         assertNull(storage.records[draft.id])
     }
 
