@@ -7,6 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import com.cdcg.convolab.journal.input.*
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
@@ -87,7 +89,10 @@ private fun NotebookPage(state: NotebookState, controller: NotebookController, p
         if (state.busy) Text("Updating journal…") else NotebookFeedback(state, controller, panels)
     } else {
         state.draft.title?.let { Text(it, fontFamily = JournalBrand.Serif, fontSize = 24.sp) }
-        key(state.draft.id) { NotebookPaper(state, controller::edit) }
+        key(state.draft.id) {
+            WritingSuggestion(state)
+            NotebookPaper(state, controller::edit)
+        }
     }
     if (panels.feedback?.visible != true) NotebookMessage(state, controller)
 }
@@ -186,5 +191,16 @@ internal fun JournalDraftSyncStatus(status: String?) {
         Text("Saved on this device", fontSize = 12.sp, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
         if (status != null) Text(status, color = Color(0xFF586556), fontSize = 12.sp,
             modifier = Modifier.testTag("journal-sync-status"))
+    }
+}
+
+@Composable
+private fun WritingSuggestion(state: NotebookState) {
+    val dismissed = rememberSaveable { mutableStateOf(false) }
+    if (dismissed.value || !state.canEdit) return
+    if (state.draft.expectedVersion != 0 || state.draft.body.isNotBlank()) return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("What did you do this morning?", modifier = Modifier.weight(1f))
+        TextButton(onClick = { dismissed.value = true }) { Text("Dismiss") }
     }
 }

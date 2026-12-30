@@ -34,3 +34,8 @@ data class NotebookState(
 fun JournalRecord.displayTitle(): String = draft?.title ?: entry?.title ?: "Untitled entry"
 fun JournalRecord.displayDate(): String = draft?.entryDate ?: entry!!.entryDate
 fun JournalRecord.editableDraft(): JournalDraft = draft ?: pendingSave ?: JournalDraft.from(requireNotNull(entry))
+
+internal fun JournalRecord.firstLine(): String? {
+    val body = draft?.body ?: pendingSave?.body ?: entry?.body
+    return body?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
+}
