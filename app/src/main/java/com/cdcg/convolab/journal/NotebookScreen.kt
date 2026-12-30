@@ -197,8 +197,13 @@ internal fun JournalDraftSyncStatus(status: String?) {
 @Composable
 private fun WritingSuggestion(state: NotebookState) {
     val dismissed = rememberSaveable { mutableStateOf(false) }
-    if (dismissed.value || !state.canEdit) return
+    if (!state.canEdit) return
     if (state.draft.expectedVersion != 0 || state.draft.body.isNotBlank()) return
+    Text(
+        "Drafts save here and sync online. Submit shares your writing with AI for feedback. See Privacy and help in the account menu.",
+        fontSize = 13.sp, color = Color(0xFF465343), modifier = Modifier.padding(vertical = 4.dp)
+    )
+    if (dismissed.value) return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("What did you do this morning?", modifier = Modifier.weight(1f))
         TextButton(onClick = { dismissed.value = true }) { Text("Dismiss") }
