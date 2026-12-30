@@ -84,4 +84,4 @@ private fun FlushOnStop(controller: NotebookController, conversation: Conversati
     }
 }
 
-private fun WorkflowSnapshot.needsArchiveRecovery() = pendingAnswer != null || pendingFinalEdit != null || submissionRequested
+private fun WorkflowSnapshot.needsArchiveRecovery() = pendingAnswer != null || pendingFinalEdit != null || customAnswer != null || submissionRequested

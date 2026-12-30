@@ -29,14 +29,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 
+private fun WorkflowSnapshot.restoredText(clarification: Clarification): String? =
+    customAnswer?.takeIf {
+        it.clarificationId == clarification.id && it.questionId == clarification.question?.id
+    }?.text
+
 @Composable
 fun ClarificationCard(presentation: FeedbackPresentation, clarification: Clarification) {
     val question = clarification.question ?: return
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    var selected by rememberSaveable(question.id) { mutableStateOf<String?>(null) }
-    var other by rememberSaveable(question.id) { mutableStateOf("") }
     val custom = "Something else"
+    val restored = presentation.state.snapshot?.restoredText(clarification)
+    var selected by rememberSaveable(clarification.id, question.id) { mutableStateOf(restored?.let { custom }) }
+    var other by rememberSaveable(clarification.id, question.id) { mutableStateOf(restored.orEmpty()) }
     val answer = if (selected == custom) other else selected.orEmpty()
     val pending = presentation.state.snapshot?.pendingAnswer != null
     val enabled = !presentation.state.busy && !pending
@@ -46,7 +52,7 @@ fun ClarificationCard(presentation: FeedbackPresentation, clarification: Clarifi
             (question.choices + custom).distinct().forEach { choice ->
                 ClarificationOption(choice, choice == selected, enabled) { selected = choice }
             }
-            if (selected == custom) CustomAnswer(other, enabled) { other = it }
+            if (selected == custom) CustomAnswer(other, enabled) { other = it; presentation.controller.changeAnswer(it) }
             JournalDraftButton("Answer", { focus.clearFocus(); keyboard?.hide(); presentation.controller.answer(answer) }, style = DraftButtonStyle(enabled = enabled && answer.isNotBlank()),
                 modifier = Modifier.testTag("clarification-send"))
             TextButton(onClick = presentation.controller::cancel, contentPadding = PaddingValues(0.dp), modifier = Modifier.padding(top = 6.dp)) {

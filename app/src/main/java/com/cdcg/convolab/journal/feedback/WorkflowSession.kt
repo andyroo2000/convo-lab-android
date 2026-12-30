@@ -56,6 +56,15 @@ class WorkflowSession(
         return access.api.startClarification(entry)
     }
 
+    suspend fun keepAnswer(text: String) {
+        val current = snapshot.clarification ?: return
+        val question = current.question ?: return
+        val draft = text.takeIf { it.isNotEmpty() }?.let { ClarificationAnswer(current.id, question.id, it) }
+        checkpoint(snapshot.copy(customAnswer = draft))
+    }
+
+    suspend fun keepFinal(edit: FinalEdit) = checkpoint(snapshot.copy(pendingFinalEdit = edit))
+
     suspend fun answer(text: String) {
         val value = text.trim()
         require(value.isNotBlank() && value.codePointCount(0, value.length) <= 2_000 && !value.contains('\u0000'))
@@ -63,7 +72,7 @@ class WorkflowSession(
         val question = requireNotNull(clarification.question)
         check(clarification.status == WorkStatus.Waiting)
         val pending = ClarificationAnswer(clarification.id, question.id, value)
-        checkpoint(snapshot.copy(pendingAnswer = pending, submissionRequested = true))
+        checkpoint(snapshot.copy(pendingAnswer = pending, customAnswer = null, submissionRequested = true))
         receiveClarification(access.api.answer(entry, pending))
     }
 
@@ -183,7 +192,7 @@ class WorkflowSession(
     }
 }
 
-private fun WorkflowSnapshot.hasPendingWriting() = pendingAnswer != null || pendingFinalEdit != null
+private fun WorkflowSnapshot.hasPendingWriting() = pendingAnswer != null || pendingFinalEdit != null || customAnswer != null
 
 private fun WorkflowSnapshot?.requiresRecovery(version: Int): Boolean {
     if (this == null) return false
