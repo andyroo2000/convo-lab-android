@@ -33,6 +33,7 @@ fun AccountMenu(name: String, signOut: () -> Unit, openTypingLab: (() -> Unit)?,
             PaperMenuGroup("Journal")
             PaperMenuItem("Appearance", JournalSymbol.Appearance) { expanded = false; panel = "Journal appearance" }
             PaperMenuItem("Keyboard", JournalSymbol.Keyboard) { expanded = false; panel = "How would you like to type?" }
+            PaperMenuItem("Privacy and help", JournalSymbol.Lock) { expanded = false; panel = "Privacy and help" }
             tutor?.let { TutorMenuItem(it.state, navigationEnabled) { expanded = false; it.open() } }
             HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             PaperMenuGroup("Account")
@@ -42,7 +43,11 @@ fun AccountMenu(name: String, signOut: () -> Unit, openTypingLab: (() -> Unit)?,
     }
     panel?.let { title ->
         JournalSheet(title, { panel = null }) {
-            if (title == "Journal appearance") AppearancePanel() else KeyboardPanel()
+            when (title) {
+                "Journal appearance" -> AppearancePanel()
+                "Privacy and help" -> JournalHelpPanel()
+                else -> KeyboardPanel()
+            }
         }
     }
     if (logout) AlertDialog(onDismissRequest = { logout = false }, title = { Text("Log out of ConvoLab?") },
