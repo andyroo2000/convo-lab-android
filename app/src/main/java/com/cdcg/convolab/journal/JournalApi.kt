@@ -43,8 +43,15 @@ class JournalApi(
     private fun answerPayload(draft: JournalDraft, origin: AnswerOrigin) = JSONObject()
         .put("id", draft.key.value).put("questionId", origin.questionId.value).put("body", draft.body)
 
-    override suspend fun delete(id: String, version: Int) {
-        request(JournalRequest(JournalMethod.DELETE, path(id), JSONObject().put("expectedVersion", version)))
+    override suspend fun deletionPreview(key: JournalId): DeletionPreview = decode {
+        val data = request(JournalRequest(JournalMethod.GET, path(key.value) + "/deletion-preview")).getJSONObject("data")
+        DeletionPreview(data.getInt("version"), data.getString("revision"), data.getInt("replyCount"), data.getInt("practiceCount"))
+    }
+
+    override suspend fun deleteConfirmed(key: JournalId, version: Int, revision: ConfirmedRevision?) {
+        val body = JSONObject().put("expectedVersion", version)
+            .put("expectedConversationRevision", checkNotNull(revision) { "Review the conversation before deleting." }.value)
+        request(JournalRequest(JournalMethod.DELETE, path(key.value), body))
     }
 
     suspend fun request(call: JournalRequest): JSONObject {

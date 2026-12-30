@@ -22,10 +22,7 @@ fun CloseDraftSheet(state: NotebookState, controller: NotebookController) {
     }
     if (confirmingDelete) {
         val record = state.records.firstOrNull { it.id == state.draft.id } ?: JournalRecord(draft = state.draft)
-        DeleteEntryDialog(record, { confirmingDelete = false }, !state.busy) {
-            controller.delete(record.editableDraft())
-            confirmingDelete = false
-        }
+        DeleteEntryDialog(record, controller, { confirmingDelete = false }, !state.busy)
     }
 }
 
@@ -44,19 +41,41 @@ fun RenameEntryDialog(record: JournalRecord, dismiss: () -> Unit, enabled: Boole
 }
 
 @Composable
-fun DeleteEntryDialog(record: JournalRecord, dismiss: () -> Unit, enabled: Boolean, delete: () -> Unit) {
+fun DeleteEntryDialog(record: JournalRecord, controller: NotebookController, dismiss: () -> Unit, enabled: Boolean) {
+    val selected = remember(record.id, controller) { record }
+    val draft = remember(selected) { selected.editableDraft() }
+    var revision by remember(selected) { mutableStateOf(selected.deletionRevision) }
+    var scope by remember(selected) { mutableStateOf(deletionScope(selected)) }
+    LaunchedEffect(selected) {
+        if (draft.expectedVersion == 0 || revision != null) return@LaunchedEffect
+        try {
+            val preview = controller.deletionPreview(draft)
+            scope = "Remove from all devices, including replies (${preview.replies}) and practice (${preview.practices})? You can’t undo this."
+            revision = preview.revision
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { scope = "Could not verify the latest conversation. Reopen Contents and review your writing." }
+    }
     JournalSheet("Delete this entry?", dismiss) {
-        Text("Deleting this entry removes it and all its replies from every device. You can’t undo this action.")
+        Text(scope)
         Surface(color = Color.White, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, JournalStyle.Border)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(record.displayTitle(), style = LocalJournalTypography.current.style)
-                Text(record.displayDate())
-                Text(record.editableDraft().body.ifEmpty { "Empty draft" }, style = LocalJournalTypography.current.style, maxLines = 3)
+                Text(selected.displayTitle(), style = LocalJournalTypography.current.style)
+                Text(selected.displayDate())
+                Text(draft.body.ifEmpty { "Empty draft" }, style = LocalJournalTypography.current.style, maxLines = 3)
             }
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.End)) {
             JournalDraftButton("Keep entry", dismiss, style = DraftButtonStyle(filled = false))
-            JournalDraftButton("Delete entry", delete, style = DraftButtonStyle(enabled = enabled, destructive = true))
+            JournalDraftButton("Delete entry", {
+                controller.delete(draft, revision)
+                dismiss()
+            }, style = DraftButtonStyle(enabled = enabled && (draft.expectedVersion == 0 || revision != null), destructive = true))
         }
     }
+}
+
+private fun deletionScope(record: JournalRecord): String = when {
+    record.deletionRevision != null -> "Retry the previously confirmed deletion from all devices?"
+    record.editableDraft().expectedVersion == 0 -> "Remove this draft from this device? You can’t undo this."
+    else -> "Checking the conversation…"
 }
