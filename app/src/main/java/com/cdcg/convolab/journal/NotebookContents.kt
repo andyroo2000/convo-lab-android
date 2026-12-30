@@ -69,8 +69,7 @@ private fun ContentsRow(record: JournalRecord, state: NotebookState, select: () 
             Column(Modifier.weight(1f)) {
                 Text(record.displayTitle(), fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = Color(0xFF222222))
                 Text(displayDate(record.displayDate()), fontFamily = FontFamily.SansSerif, fontSize = 13.sp, color = Color(0xFF747469))
-                if (record.pendingDelete) Text("Deletion pending", color = Color(0xFF974634))
-                else if (record.draft != null) Text("Draft", color = Color(0xFF46764C))
+                ContentsDetails(record)
             }
             if (selected) JournalIcon(JournalSymbol.Check, color = JournalStyle.Green)
             Box {
@@ -88,3 +87,17 @@ private fun ContentsRow(record: JournalRecord, state: NotebookState, select: () 
 private fun displayDate(value: String): String = try {
     LocalDate.parse(value).format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
 } catch (_: Exception) { value }
+
+@Composable
+private fun ContentsDetails(record: JournalRecord) {
+    if (record.displayTitle() == "Untitled entry") {
+        record.firstLine()?.let {
+            Text(it, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+    }
+    when {
+        record.pendingDelete -> Text("Deletion pending", color = Color(0xFF974634))
+        record.syncRejection in setOf(404, 409) -> Text("Needs attention", color = Color(0xFF974634))
+        record.draft != null -> Text("Draft", color = Color(0xFF46764C))
+    }
+}
