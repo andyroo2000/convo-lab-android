@@ -124,3 +124,21 @@ supported. Automated UI tests launch it inside the app without a real account.
 See [playground setup and historical benchmarks](docs/typing-playground.md).
 Release builds package the Journal engine/model/dictionary but exclude playground
 fixtures. Play Store distribution and release signing are not configured.
+
+### Journal closed-test candidate
+
+After preparing both typing ABIs, run the following from the repository root
+with Python 3.11 or newer. The check reads the packaged files directly.
+
+```sh
+./gradlew bundleRelease
+python3 scripts/verify_journal_bundle.py app/build/outputs/bundle/release/app-release.aab
+```
+
+CI verifies an unsigned bundle. For distribution, confirm the production API
+and a version code higher than any prior upload. Sign with the approved upload
+key outside Git and verify the signed bundle again. Install from the closed
+track on a clean device and update an existing installation with an unsynced
+draft. In airplane mode test Japanese conversion, Gboard fallback and relaunch.
+Reconnect and verify the draft syncs once. Record the build, OS, keyboard
+version and measured typing latency in #17 without including private writing.
