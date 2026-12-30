@@ -183,12 +183,13 @@ class JournalRepositoryTest {
         val storage = MemoryJournal().apply { records[draft.id] = JournalRecord(saved(draft)) }
         val api = FakeJournal().apply { deleteResult = { response.await() } }
         val repository = JournalRepository(api, storage, StandardTestDispatcher(testScheduler))
-        val deletion = launch { try { repository.delete(JournalDraft.from(saved(draft))) } catch (_: IOException) { } }
+        val deletion = launch { try { repository.delete(JournalDraft.from(saved(draft)), "a".repeat(64)) } catch (_: IOException) { } }
         runCurrent()
         try { repository.edit(draft.edited("new")); fail("Delete must block edits") } catch (_: IllegalStateException) { }
         response.completeExceptionally(IOException("response lost"))
         deletion.join()
         assertTrue(storage.records[draft.id]!!.pendingDelete)
+        assertEquals("a".repeat(64), storage.records[draft.id]!!.deletionRevision)
         api.deleteResult = {}
         repository.delete(JournalDraft.from(saved(draft)))
         assertNull(storage.records[draft.id])
@@ -378,5 +379,8 @@ private class FakeJournal : JournalGateway {
     override suspend fun unfinished() = page
     override suspend fun entry(id: String) = page.entries.first { it.id == id }
     override suspend fun save(draft: JournalDraft): JournalEntry { saved += draft; return saveResult(draft) }
-    override suspend fun delete(id: String, version: Int) = deleteResult()
+    override suspend fun deleteConfirmed(key: JournalId, version: Int, revision: ConfirmedRevision?) {
+        if (revision != null) check(revision.value == "a".repeat(64))
+        deleteResult()
+    }
 }

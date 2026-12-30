@@ -37,7 +37,13 @@ class JournalApiTest {
         assertNull(api.archive("a+/=?").nextCursor)
         assertEquals("/api/journal/entries?cursor=a%2B%2F%3D%3F", transport.path)
         transport.reply = { "" }
-        api.delete(draft.id, 7)
+        val revision = "a".repeat(64)
+        transport.reply = { """{"data":{"version":7,"revision":"$revision","replyCount":2,"practiceCount":1}}""" }
+        val preview = api.deletionPreview(draft.key)
+        assertEquals(2, preview.replies)
+        transport.reply = { "" }
+        api.deleteConfirmed(draft.key, 7, ConfirmedRevision(preview.revision))
+        assertEquals(revision, JSONObject(transport.body!!).getString("expectedConversationRevision"))
         assertEquals("DELETE", transport.method)
         assertEquals(7, JSONObject(transport.body!!).getInt("expectedVersion"))
     }

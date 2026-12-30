@@ -115,12 +115,18 @@ class JournalRepository(
         copy
     }
 
-    suspend fun delete(preview: JournalDraft) = saves.withLock {
+    suspend fun deletionPreview(draft: JournalDraft): DeletionPreview {
+        val preview = api.deletionPreview(draft.key)
+        check(preview.version == draft.expectedVersion) { "Review the changed entry in Contents before deleting." }
+        return preview
+    }
+
+    suspend fun delete(preview: JournalDraft, revision: String? = null) = saves.withLock {
         val id = preview.id
         val current = disk {
             val record = requireNotNull(storage.read(id))
             record.verifyDeletePreview(preview)
-            prepareDelete(record)
+            prepareDelete(record, revision)
         }
         deleteRequest(current)
         disk {
@@ -146,12 +152,12 @@ class JournalRepository(
 
     private suspend fun deleteRequest(current: JournalRecord) {
         val entry = current.entry ?: return
-        try { api.delete(entry.id, entry.version) }
+        try { api.deleteConfirmed(JournalId(entry.id), entry.version, current.deletionRevision?.let(::ConfirmedRevision)) }
         catch (failure: ApiFailure) {
             if (failure.status == 404) return
             if (failure.isDefinitiveRejection()) disk {
                 val latest = requireNotNull(storage.read(current.id))
-                storage.write(latest.copy(pendingDelete = false))
+                storage.write(latest.copy(pendingDelete = false, deletionRevision = null))
             }
             throw failure
         }
@@ -166,7 +172,7 @@ class JournalRepository(
         }
     }
 
-    private fun prepareDelete(current: JournalRecord): JournalRecord {
+    private fun prepareDelete(current: JournalRecord, revision: String?): JournalRecord {
         val id = current.id
         check(current.pendingSave == null) { "A save has not been confirmed. Retry it before deleting this entry." }
         val local = storage.load()
@@ -175,8 +181,9 @@ class JournalRepository(
         check(children.none { it.draft?.body?.isNotBlank() == true || it.pendingSave != null }) {
             "This conversation has unsaved replies. Save or copy them before deleting it."
         }
-        storage.write(current.copy(pendingDelete = true))
-        return current
+        val pending = current.copy(pendingDelete = true, deletionRevision = current.deletionRevision ?: revision)
+        storage.write(pending)
+        return pending
     }
 
     private fun mergePage(page: JournalPage) {

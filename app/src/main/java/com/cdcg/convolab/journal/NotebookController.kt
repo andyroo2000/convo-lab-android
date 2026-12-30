@@ -164,13 +164,15 @@ class NotebookController(private val repository: JournalRepository, private val 
         mutableState.update { if (it.draft.id == id) it.copy(selectionRevision = it.selectionRevision + 1) else it }
     }
 
-    fun delete(selected: JournalDraft) = action {
+    suspend fun deletionPreview(draft: JournalDraft) = repository.deletionPreview(draft)
+
+    fun delete(selected: JournalDraft, revision: String? = null) = action {
         val id = selected.id
         writer.flush()
         beforeDelete(JournalId(id))
         val record = repository.record(JournalId(id))
         if (record != null) {
-            try { repository.delete(selected) }
+            try { repository.delete(selected, revision) }
             finally {
                 val pending = repository.record(JournalId(id))?.pendingDelete ?: false
                 if (state.value.draft.id == id) mutableState.update { it.copy(pendingDelete = pending) }

@@ -25,6 +25,7 @@ object JournalJson {
         .put("pendingSave", record.pendingSave?.let(::encodeDraft) ?: JSONObject.NULL)
         .put("answerOrigin", record.answerOrigin?.let { JSONObject().put("parentId", it.parentId.value).put("questionId", it.questionId.value) } ?: JSONObject.NULL)
         .put("syncRejection", record.syncRejection ?: JSONObject.NULL)
+        .put("deletionRevision", record.deletionRevision ?: JSONObject.NULL)
         .put("pendingDelete", record.pendingDelete).put("acknowledgedVersion", record.acknowledgedVersion).toString()
 
     fun decode(text: String): JournalRecord {
@@ -33,7 +34,8 @@ object JournalJson {
         return JournalRecord(json.optJSONObject("entry")?.let(::entry), json.optJSONObject("draft")?.let(::draft),
             json.optJSONObject("pendingSave")?.let(::draft), json.optBoolean("pendingDelete", false), json.optInt("acknowledgedVersion", 0),
             json.optJSONObject("answerOrigin")?.let { AnswerOrigin(JournalId(it.getString("parentId")), JournalId(it.getString("questionId"))) },
-            if (json.isNull("syncRejection")) null else json.getInt("syncRejection"))
+            if (json.isNull("syncRejection")) null else json.getInt("syncRejection"),
+            if (json.isNull("deletionRevision")) null else json.getString("deletionRevision"))
     }
 
     private fun encodeEntry(entry: JournalEntry): JSONObject = JSONObject()
